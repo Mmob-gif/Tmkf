@@ -114,7 +114,7 @@ function updFx(W, fx, f) { const o = fx.o;
 // ---------------------------------------------------------------- the actor: body segments (postures), hand actions, face
 function makeActor(W, C, opt) {
   const P = buildPerson(C), M = C.M, H = M.H;
-  const A = { W, C, P, id: C.id, segs: [], acts: [], looks: [], faces: [], says: [], wears: [], holds: [], opt, compiled: false };
+  const A = { W, C, P, id: C.id, segs: [], acts: [], looks: [], faces: [], says: [], wearList: [], holds: [], opt, compiled: false };
   const seg = (s) => { A.segs.push(s); A.compiled = false; return A; };
   A.walk = (f0, pts, o = {}) => seg({ kind: "walk", f0, pts, o });
   A.run = (f0, pts, o = {}) => seg({ kind: "walk", f0, pts, o: Object.assign({ mode: "run" }, o) });
@@ -138,7 +138,7 @@ function makeActor(W, C, opt) {
   A.look = (f0, f1, target, w = 1) => { A.looks.push({ f0, f1, target, w }); return A; };
   A.face = (f0, expr, dur = 1e6) => { A.faces.push({ f0, f1: f0 + dur, expr }); return A; };
   A.say = (f0, f1, o = {}) => { A.says.push({ f0, f1, o }); return A; };
-  A.wears = (f, st) => { A.wears.push({ f, st }); return A; };
+  A.wears = (f, st) => { A.wearList.push({ f, st }); return A; };
 
   // ---------------------------------------------------------------- compile: walk the segments in time, keeping the body state
   function compile() {
@@ -185,7 +185,7 @@ function makeActor(W, C, opt) {
   // ---------------------------------------------------------------- the base pose at a frame (posture only)
   const phaseAt = (f) => { let ph = A.phases[0]; for (const p of A.phases) if (p.f0 <= f) ph = p; return ph; };
   function postureOf(s, f) { // a steady state
-    if (s.mode === "sit") return sitPose(C, s.seat);
+    if (s.mode === "sit") return sitPose(C, s.seat, { hands: s.hands || A.opt.hands });
     if (s.mode === "lie") { const lp = liePose(C, s.bed, s.lieO || {}); return lp; }
     if (s.mode === "squat") return squatPose(C, s.feet, s.yaw, s.depth ?? 1, { ground: W.groundAt });
     if (s.mode === "kneel") return kneelPose(C, s.feet, s.yaw, s.side || "R", { ground: W.groundAt });
@@ -201,7 +201,7 @@ function makeActor(W, C, opt) {
       for (const [s, a0, a1] of [[lead, 0, 0.55], [other, 0.45, 1]]) { const u = clamp((t - a0) / (a1 - a0)), e = sm(u); const la = Pa.legs[s], lb = Pb.legs[s];
         P0.legs[s] = Object.assign({}, lb, { ankle: V.add(V.lerp(la.ankle, lb.ankle, e), [0, 0, 5 * bump(u)]), footYaw: la.footYaw + angD(la.footYaw, lb.footYaw) * e, pitch: -6 * bump(u) }); }
       return P0; }
-    if (ph.kind === "sit" || ph.kind === "stand") { const seat = ph.seat; const st = standPose(C, standSpotFor(C, seat), seat.yaw, { ground: W.groundAt }), si = sitPose(C, seat);
+    if (ph.kind === "sit" || ph.kind === "stand") { const seat = ph.seat; const st = standPose(C, standSpotFor(C, seat), seat.yaw, { ground: W.groundAt }), si = sitPose(C, seat, { hands: A.opt.hands });
       const u = ph.kind === "sit" ? t : 1 - t, e = eio(u); const P = blendPose(st, si, e); P.spine = Object.assign({}, P.spine, { pitch: (P.spine.pitch || 0) + 30 * bump(u) }); P.neck = { pitch: -12 * bump(u) };
       for (const s of ["R", "L"]) { P.legs[s].ankle = si.legs[s].ankle; P.legs[s].footYaw = si.legs[s].footYaw; } // the feet stay planted the whole time
       P.root = V.add(P.root, V.mul(fwdOf(seat.yaw), 0.05 * H * bump(u))); return P; }
@@ -224,11 +224,13 @@ function makeActor(W, C, opt) {
   const B = P.skel.bones;
   const wp = (b) => { b.updateMatrixWorld(true); const v = new THREE.Vector3(); b.getWorldPosition(v); return [v.x, v.y, v.z]; };
   const wq = (b) => { b.updateMatrixWorld(true); const q = new THREE.Quaternion(); b.getWorldQuaternion(q); return q; };
-  A.pre = (f) => { if (!A.compiled) compile(); const bp = basePose(f); bodyAdjust(bp, f); A.bp = bp; P.pose(Object.assign({}, bp, { noUpd: true, wear: wearAt(f) }), f);
+  A.pre = (f) => { if (!A.compiled) compile(); const bp = basePose(f); bodyAdjust(bp, f); A.bp = bp; const pa = {}; for (const s of ["R", "L"]) { const ar = bp.arms && bp.arms[s]; pa[s] = ar && ar.rest ? { fk: ar.fk || { fwd: 30, side: 8, elbow: 50 } } : ar; } P.pose(Object.assign({}, bp, { arms: pa, noUpd: true, wear: wearAt(f) }), f);
     A.cur = { f, head: wp(B.head), chest: wp(B.chest), pelvis: wp(B.pelvis), neck: wp(B.neck), yaw: bp.yaw || 0, qc: wq(B.chest), hand: { R: { w: wp(B.handR), q: wq(B.handR) }, L: { w: wp(B.handL), q: wq(B.handL) } }, sh: { R: wp(B.upArmR), L: wp(B.upArmL) } };
-    A.cur.eyes = V.add(A.cur.head, V.add([0, 0, M.rH * 0.35], V.mul(fwdOf(A.cur.yaw), M.rH * 0.6))); };
+    const hu = V.arr(new THREE.Vector3(0, 0, 1).applyQuaternion(wq(B.head))); A.cur.headUp = hu; A.cur.headC = V.add(A.cur.head, V.mul(hu, M.zHeadC - M.zHeadJ));
+    A.cur.eyes = V.add(A.cur.headC, V.mul(fwdOf(A.cur.yaw), M.rH * 0.75)); };
   A.final = (f) => { const pose = Object.assign({}, A.bp); pose.arms = Object.assign({}, pose.arms); pose.hands = Object.assign({ R: "relaxed", L: "relaxed" }, pose.hands);
-    const held = handsAt(f, pose); pose.wear = wearAt(f); pose.face = faceAt(f); lookAt(f, pose); if (A.bandageHand) pose.bandageHand = A.bandageHand;
+    for (const s of ["R", "L"]) { const ar = pose.arms[s]; if (!ar) continue; if (ar.rest) { const t = restHand(s, ar.rest); const w = ar.restW ?? 1; const m = w >= 1 ? t : mixT0(natural0(s), t, w); pose.arms[s] = { wrist: m.w, handQ: m.q, pole: t.pole }; if (w > 0.5) pose.hands[s] = "relaxed"; } }
+    const held = handsAt(f, pose); pose.wear = wearAt(f); pose.face = faceAt(f); lookAt(f, pose); 
     pose.colliders = W.collidersNear ? W.collidersNear(A.cur.pelvis, 120) : null;
     P.pose(pose, f); A.pose = pose;
     // held objects follow the hand exactly
@@ -252,14 +254,21 @@ function makeActor(W, C, opt) {
     if (kind === "side" || !kind) return null;
     if (kind === "chest" || kind === "look") { const p = V.add(c.chest, V.add(V.mul(fw, 0.17 * H), V.add(V.mul(rt, ks * 0.04 * H), [0, 0, kind === "look" ? 0.02 * H : -0.04 * H])));
       const z = V.norm(V.sub(c.eyes, p)), yv = V.norm(V.sub([0, 0, 1], V.mul(z, z[2]))); return basisMat(V.cross(yv, z), yv, z, p); }
-    if (kind === "ear") { const p = V.add(c.head, V.add(V.mul(rt, ks * M.rH * 1.08), V.add(V.mul(fw, M.rH * 0.35), [0, 0, -M.rH * 0.15]))); const z = V.mul(rt, -ks); const yv = V.norm(V.add([0, 0, 1], V.mul(fw, -0.55))); const yy = V.norm(V.sub(yv, V.mul(z, V.dot(yv, z)))); return basisMat(V.cross(yy, z), yy, z, p); }
+    if (kind === "ear") { const p = V.add(c.headC, V.add(V.mul(rt, ks * M.rH * 1.12), V.add(V.mul(fw, M.rH * 0.3), [0, 0, -M.rH * 0.25]))); const z = V.mul(rt, -ks); const yv = V.norm(V.add([0, 0, 1], V.mul(fw, -0.55))); const yy = V.norm(V.sub(yv, V.mul(z, V.dot(yv, z)))); return basisMat(V.cross(yy, z), yy, z, p); }
     if (Array.isArray(kind)) return basisMat(rt, fw, [0, 0, 1], kind);
     return null; }
   function gripAt(h, Mobj) { const k = W.kits[h.obj]; const g = k.inst.grips[h.gk]; return gripPose(P, h.s, h.obj + ":" + h.gk, g, Mobj); }
   const natural = (s) => ({ w: A.cur.hand[s].w, q: A.cur.hand[s].q });
   function target(s, h, kind) { const m = carryMat(h, 0, kind); if (!m) return Object.assign(natural(s), { curls: h ? gripAt(h, objMat(h.obj)).curls : null, nat: true }); const g = gripAt(h, m); return { w: g.wrist, q: g.handQ, curls: g.curls }; }
-  const setArm = (pose, s, w, q, o = {}) => { pose.arms[s] = { wrist: w, handQ: q, pole: o.pole, free: o.free }; };
+  const setArm = (pose, s, w, q, o = {}) => { const k = s === "R" ? 1 : -1, fw = fwdOf(A.cur.yaw), rt = rightOf(A.cur.yaw); pose.arms[s] = { wrist: w, handQ: q, pole: o.pole || V.norm(V.add(V.mul(fw, -0.15), V.add(V.mul(rt, k * 0.5), [0, 0, -0.85]))), free: o.free }; };
   const mixT = (a, b, e) => ({ w: V.lerp(a.w, b.w, e), q: a.q.clone().slerp(b.q, e) });
+  const natural0 = (s) => ({ w: A.cur.hand[s].w, q: A.cur.hand[s].q }); const mixT0 = (a, b, e) => ({ w: V.lerp(a.w, b.w, e), q: a.q.clone().slerp(b.q, e), pole: b.pole });
+  // resting hands: "thigh" (seated: palms down on the thighs), "desk:<kitId>" (forearms on a table top in front), "lap"
+  function restHand(s, kind) { const k = s === "R" ? 1 : -1, yaw = A.cur.yaw, fw = fwdOf(yaw), rt = rightOf(yaw), pv = A.cur.pelvis;
+    if (String(kind).startsWith("desk")) { const kid = kind.split(":")[1]; const top = W.kits[kid].inst.anchorWorld("top").at[2]; const w = V.add([pv[0], pv[1], top + 2.2], V.add(V.mul(fw, 0.2 * H), V.mul(rt, k * 0.1 * H)));
+      return { w, q: A.handQ(s, V.norm(V.add(fw, V.mul(rt, -k * 0.45))), [0, 0, -1]), pole: V.norm(V.add(V.mul(rt, k), [0, 0, -0.6])) }; }
+    const w = V.add(pv, V.add(V.mul(fw, (kind === "lap" ? 0.12 : 0.165) * H), V.add(V.mul(rt, k * (kind === "lap" ? 0.025 : 0.055) * H), [0, 0, 0.045 * H])));
+    return { w, q: A.handQ(s, V.norm(V.add(fw, [0, 0, -0.35])), [0, 0, -1]), pole: V.norm(V.add(V.mul(rt, k * 0.6), [0, 0, -0.5])) }; }
   function handsAt(f, pose) {
     const held = A.holds.filter((h) => f >= h.f0 && f < h.f1); const out = [...held];
     const busy = { R: false, L: false };
@@ -276,7 +285,7 @@ function makeActor(W, C, opt) {
     const sp = A.says.find((x) => f >= x.f0 && f <= x.f1); if (sp) { const ph = (f - sp.f0); const vis = W.visemes && W.visemes[A.id]; F.open = vis ? vis(f) : clamp(0.22 + 0.5 * Math.abs(Math.sin(ph * 0.9 + Math.sin(ph * 0.37) * 2)) * (0.6 + 0.4 * Math.sin(ph * 0.21)), 0, 0.85) * clamp((sp.f1 - f) / 3) * clamp((f - sp.f0) / 2); }
     const bl = (f + C.seed * 13) % 110; if (F.expr !== "sleepy" && bl < 4) F.blink = bump(bl / 4); return F; }
   function lookAt(f, pose) { const L = A.looks.filter((x) => f >= x.f0 - 8 && f <= x.f1 + 8).pop(); if (!L) return; const w = L.w * sm((f - L.f0 + 8) / 10) * sm((L.f1 + 8 - f) / 10); if (w <= 0.001) return; pose.look = targetPoint(W, L.target, f); pose.lookW = w; }
-  function wearAt(f) { const w = {}; for (const x of A.wears) if (x.f <= f) Object.assign(w, x.st); if (A.untie != null) { const u = A.untie(f); if (u != null) w.bandage = u >= 1 ? "off" : u <= 0 ? (w.bandage || "on") : { unwrap: u }; } return w; }
+  function wearAt(f) { const w = {}; for (const x of A.wearList) if (x.f <= f) Object.assign(w, x.st); if (A.untie != null) { const u = A.untie(f); if (u != null) w.bandage = u >= 1 ? "off" : u <= 0 ? (w.bandage || "on") : { unwrap: u }; } return w; }
   return A;
 }
 const basisMat = (x, y, z, p) => new THREE.Matrix4().makeBasis(V.v3(V.norm(x)), V.v3(V.norm(y)), V.v3(V.norm(z))).setPosition(p[0], p[1], p[2]);
@@ -350,8 +359,9 @@ ACT.untie = (A, a, t, f, pose, c) => { const H = A.C.M.H, r = A.C.M.rH, fw = fwd
   A.untie = A.untie || ((ff) => { const aa = A.acts.find((x) => x.kind === "untie" && ff >= x.f0); if (!aa) return null; const tt = clamp((ff - aa.f0) / aa.dur); return clamp((tt - 0.3) / 0.55); });
   const u = clamp((t - 0.3) / 0.55); for (const s of ["R", "L"]) { const k = s === "R" ? 1 : -1; let w = V.add(hd, V.add(V.mul(fw, -r * 1.05), V.add(V.mul(rt, k * r * 0.5), [0, 0, r * 0.15])));
     if (s === "R" && u > 0 && u < 1) { const ang = u * Math.PI * 6; w = V.add(hd, V.add(V.mul(fw, Math.cos(ang) * r * 1.25 - r * 0.2), V.add(V.mul(rt, Math.sin(ang) * r * 1.25 + r * 0.6), [0, 0, r * 0.25]))); }
-    const q = A.handQ(s, V.norm(V.add(fw, [0, 0, 0.5])), V.mul(V.norm(V.sub(hd, w)), 1)); const m = c.mixT(c.natural(s), { w, q }, e); c.setArm(pose, s, m.w, m.q); pose.hands[s] = lerpHand(HP("relaxed"), HP("pinch") || HP("relaxed"), e); }
-  A.bandageHand = A.cur.hand.R.w; a.o.both = true; };
+    const q = A.handQ(s, V.norm(V.add(fw, [0, 0, 0.5])), V.mul(V.norm(V.sub(hd, w)), 1)); const m = c.mixT(c.natural(s), { w, q }, e); c.setArm(pose, s, m.w, m.q); pose.hands[s] = lerpHand(HP("relaxed"), HP("pinch") || HP("relaxed"), e); if (s === "R") pose.bandageHand = V.add(m.w, V.mul(V.arr(new THREE.Vector3(...HF_A(A, "R")).applyQuaternion(m.q)), 0.05 * A.C.M.H)); }
+  a.o.both = true; };
+const HF_A = (A, s) => handRestFrame(A.P.skel.rest, s).a;
 ACT.backOfHead = ACT.untie;
 // pull: both hands on a rope / handle at o.at, the body leans back and pulls in jerks
 ACT.pull = (A, a, t, f, pose, c) => { const H = A.C.M.H, p = a.o.at, e = env3(t, 0.2, 0.2), jerk = 0.5 + 0.5 * Math.sin(f * 0.35); const d = V.norm([A.cur.chest[0] - p[0], A.cur.chest[1] - p[1], 0]);

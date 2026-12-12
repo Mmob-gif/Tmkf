@@ -35,7 +35,7 @@ export function sitPose(C, seat, o = {}) {
   const q = yawQ(yaw, -6); const hips = hipsOf(C, root, q); const legs = {}; const feet = standSpotFor(C, seat);
   for (const s of ["R", "L"]) { const k = s === "R" ? 1 : -1; const a = [feet[0] + r[0] * k * (M.hipX * 1.05), feet[1] + r[1] * k * (M.hipX * 1.05), floor + M.zAnkle];
     legs[s] = { ankle: o.feet?.[s] || a, pitch: 0, footYaw: yaw + k * 8, pole: V.norm(V.add(f, [0, 0, 0.35])) }; }
-  return { root, yaw, pelvisQ: q, spine: { pitch: lean }, neck: { pitch: 2 }, head: {}, legs, arms: { R: { fk: { fwd: 32, side: 8, elbow: 58 } }, L: { fk: { fwd: 32, side: 8, elbow: 58 } } }, hands: { R: "relaxed", L: "relaxed" }, seated: true };
+  return { root, yaw, pelvisQ: q, spine: { pitch: lean }, neck: { pitch: 2 }, head: {}, legs, arms: { R: { fk: { fwd: 22, side: 8, elbow: 60 }, rest: o.hands || "thigh" }, L: { fk: { fwd: 22, side: 8, elbow: 60 }, rest: o.hands || "thigh" } }, hands: { R: "relaxed", L: "relaxed" }, seated: true };
 }
 // lying: on the back (face up), or on a side (side: "L" = left side down). head = compass yaw from the feet to the head.
 export function liePose(C, bed, o = {}) {
@@ -67,7 +67,8 @@ export function blendPose(a, b, t) {
     o.legs[s] = { ankle: lerpA(la.ankle, lb.ankle, t), pitch: lerp(la.pitch || 0, lb.pitch || 0, t), toe: lerp(la.toe || 0, lb.toe || 0, t), footYaw: (la.footYaw ?? a.yaw ?? 0) + angD(la.footYaw ?? a.yaw ?? 0, lb.footYaw ?? b.yaw ?? 0) * t, pole: V.norm(lerpA(la.pole || [0, 1, 0], lb.pole || [0, 1, 0], t)) };
     if (la.footQ || lb.footQ) o.legs[s].footQ = (la.footQ || yawQ(la.footYaw ?? a.yaw ?? 0)).clone().slerp(lb.footQ || yawQ(lb.footYaw ?? b.yaw ?? 0), t); }
   o.arms = {}; for (const s of ["R", "L"]) { const aa = (a.arms && a.arms[s]) || {}, bb = (b.arms && b.arms[s]) || {};
-    if (aa.fk && bb.fk) o.arms[s] = { fk: lerpO(aa.fk, bb.fk, t) }; else o.arms[s] = t < 0.5 ? aa : bb; }
+    if (aa.rest || bb.rest) { const r = bb.rest || aa.rest, w = (bb.rest ? t : 1 - t) * ((aa.rest && bb.rest) ? 1 : 1); o.arms[s] = { fk: lerpO(aa.fk || {}, bb.fk || {}, t), rest: r, restW: aa.rest && bb.rest ? 1 : sm(w) }; }
+    else if (aa.fk && bb.fk) o.arms[s] = { fk: lerpO(aa.fk, bb.fk, t) }; else o.arms[s] = t < 0.5 ? aa : bb; }
   return o;
 }
 export const angD = (a, b) => { let d = (b - a) % 360; if (d > 180) d -= 360; if (d < -180) d += 360; return d; };

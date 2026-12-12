@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../fonts.css"></head><body style="margin:0;background:#222">
+<canvas id="sheet"></canvas>
+<script type="importmap">{"imports":{"three":"../lib/three.module.js"}}</script>
+<script type="module">
+// world test: a small clinic story (walk in, sit, phone pick-up, phone to the ear, untie the bandage) rendered as a contact sheet
+//   ?frames=0,40,80&cam=wide|baba|nisha&tw=480&th=270   (also exposes renderFrame / runQA for render3 frames / qa)
+import * as THREE from "three";
+import { CFG } from "../core/render.js";
+import { FONT } from "../core/mat.js";
+import "../kits/all.js";
+import { testCast } from "./cast.js";
+import { WORLD } from "../world/world.js";
+import { SHOT, CAM } from "../world/cam.js";
+import { FILM } from "../world/film.js";
+const q = new URLSearchParams(location.search); const cast = testCast();
+for (const w of [600, 800]) await document.fonts.load(`${w} 40px 'Baloo 2'`, "क्लिनिक");
+const W = WORLD({ id: "clinic", env: q.get("env") || "day", ground: "#8f8068" });
+W.kit("clinic", "clinic", { at: [0, 0], yaw: 0 });
+W.kit("desk", "desk", { at: [40, 40], yaw: 180 });
+W.kit("nchair", "chair", { at: [40, 102], yaw: 180 });
+W.kit("vchair", "chair", { at: [40, -62], yaw: 0 });
+W.kit("phone", "phone", { on: ["desk", "phoneSpot"], yaw: 20 });
+const B = W.actor(cast.baba, { at: [-140, -420], yaw: 0 });
+const N = W.actor(cast.nisha, { sit: "nchair", hands: "desk:desk" });
+B.walk(5, [[-140, -270]]);
+B.do("knock", 60, 40, { at: W.kits.clinic.inst.anchorWorld("door0Knock").at, count: 3 });
+W.tween(100, 24, "clinic", { door0: 1 });
+B.goSit(125, "vchair", { via: [[-140, -150], [-40, -120]] });
+N.look(60, 400, "baba");
+W.set(300, "phone", { ringing: true, screen: "ringing" });
+N.pickup(310, 30, "phone", "R", { to: "look" });
+N.do("phoneEar", 350, 60, { hand: "R" });
+B.do("untie", 330, 70);
+const shot = SHOT({ a: 0, b: 600, world: W, name: "test", cam: (f) => (q.get("cam") === "baba" ? CAM.single(W, f, "baba", { size: "MS", angle: 25 }) : q.get("cam") === "nisha" ? CAM.single(W, f, "nisha", { size: "MS", angle: 20 }) : CAM.fixed([330, -520, 300], [-30, -80, 80], 24)) });
+const film = FILM({ total: 601 });
+if (q.get("frames")) { const frames = q.get("frames").split(",").map(Number); const tw = Number(q.get("tw") || 480), th = Number(q.get("th") || 270), cols = Math.min(4, frames.length);
+  const sheet = document.getElementById("sheet"); sheet.width = tw * cols; sheet.height = th * Math.ceil(frames.length / cols); const sx = sheet.getContext("2d"); const img = new Image();
+  for (let i = 0; i < frames.length; i++) { const url = window.renderFrame(frames[i]); await new Promise((r) => { img.onload = r; img.src = url; }); sx.drawImage(img, (i % cols) * tw, Math.floor(i / cols) * th, tw, th); sx.fillStyle = "#fff"; sx.font = `600 16px ${FONT}`; sx.fillText("f" + frames[i], (i % cols) * tw + 6, Math.floor(i / cols) * th + 18); } }
+if (q.get("dbg")) for (const f of q.get("dbg").split(",").map(Number)) { W.update(f); const r = (v) => v.map((x) => x.toFixed(1)).join(","); console.log("DBG f" + f, "head", r(N.cur.head), "target", N.pose.arms.R.wrist ? r(N.pose.arms.R.wrist) : "fk", "hand", r(N.cur.hand.R.w), "reach", JSON.stringify(N.P.reach)); }
+window.done = true;
+</script></body></html>
