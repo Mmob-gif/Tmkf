@@ -48,7 +48,7 @@ B.do("knock", 212, 46, { at: knock, count: 3, per: 8 }); WC.cue(224, "knock", { 
 N.face(0, "tired", 220).look(0, 220, "register", 0.7);
 N.look(222, 345, knock).face(224, "worried", 200); N.say(272, 296);
 B.do("push", 296, 40, { at: push, touch: "clinic" }); WC.tween(308, 28, "clinic", { door0: 1 }, "Baba pushes it open"); WC.cue(308, "door_open");
-B.goSit(326, "vchair", { via: [[-140, -150], [-40, -46]], speed: 112 });
+B.goSit(326, "vchair", { via: [[-150, -158], [-46, -40]], speed: 112 });
 N.look(346, 600, "baba").face(346, "worried", 300); B.face(320, "calm", 2000);
 B.look(470, 600, "nisha"); B.say(482, 540); N.say(552, 596);
 WC.set(602, "phone", { ringing: true, screen: "ringing", caller: "Kabir" }, "an incoming call"); WC.cue(602, "ring", { dur: 2.5 });

@@ -1,0 +1,432 @@
+[
+ {
+  "world": "clinic",
+  "f": 0,
+  "name": "night",
+  "dur": 35
+ },
+ {
+  "world": "clinic",
+  "f": 8,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 8,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 20,
+  "name": "truck",
+  "dur": 4
+ },
+ {
+  "world": "clinic",
+  "f": 23,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 43,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 63,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 83,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 103,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 123,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 143,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 162,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 182,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 201,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 224,
+  "name": "knock",
+  "n": 3
+ },
+ {
+  "world": "clinic",
+  "f": 308,
+  "name": "door_open"
+ },
+ {
+  "world": "clinic",
+  "f": 326,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 326,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 341,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 360,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 378,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 397,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 415,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 433,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 451,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 516,
+  "name": "chair",
+  "who": "baba"
+ },
+ {
+  "world": "clinic",
+  "f": 602,
+  "name": "phone_ring",
+  "dur": 2.5
+ },
+ {
+  "world": "clinic",
+  "f": 656,
+  "name": "pickup_phone",
+  "who": "nisha"
+ },
+ {
+  "world": "clinic",
+  "f": 960,
+  "name": "cloth"
+ },
+ {
+  "world": "clinic",
+  "f": 974,
+  "name": "cloth",
+  "dur": 0.9333333333333333,
+  "who": "baba"
+ },
+ {
+  "world": "godown",
+  "f": 1061,
+  "name": "night",
+  "dur": 7
+ },
+ {
+  "world": "godown",
+  "f": 1063,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1063,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1077,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1096,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1115,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1129,
+  "name": "pickup_bottle",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1134,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1151,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1151,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1151,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1166,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1191,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1208,
+  "name": "step",
+  "soft": false,
+  "surface": "floor",
+  "who": "kabir"
+ },
+ {
+  "world": "godown",
+  "f": 1211,
+  "name": "pour_start",
+  "dur": 2,
+  "until": 1271
+ },
+ {
+  "world": "trail",
+  "f": 1261,
+  "name": "birds",
+  "dur": 7
+ },
+ {
+  "world": "trail",
+  "f": 1273,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "trail",
+  "f": 1292,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "trail",
+  "f": 1311,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "trail",
+  "f": 1330,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "trail",
+  "f": 1349,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "trail",
+  "f": 1368,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "trail",
+  "f": 1387,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "trail",
+  "f": 1406,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "trail",
+  "f": 1426,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "trail",
+  "f": 1445,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ },
+ {
+  "world": "trail",
+  "f": 1464,
+  "name": "step",
+  "soft": true,
+  "surface": "dirt",
+  "who": "baba"
+ }
+]
