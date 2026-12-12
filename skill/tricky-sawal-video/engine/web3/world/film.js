@@ -28,7 +28,7 @@ export function FILM(o = {}) {
     for (const h of s.hide || []) if (W.actors[h]) W.actors[h].P.group.visible = true;
     if (s.fade) { const t = f - s.a, u = s.b - f; const a = Math.max(s.fade.in ? 1 - t / s.fade.in : 0, s.fade.out ? 1 - u / s.fade.out : 0); if (a > 0) { out.fillStyle = `rgba(0,0,0,${clamp(a)})`; out.fillRect(0, 0, CFG.W, CFG.H); } }
     if (s.ui) s.ui(out, f, f - s.a); if (o.ui) o.ui(out, f, s); return jpeg(); };
-  window.exportCues = () => Object.values(WORLDS).flatMap((W) => W.cues).sort((a, b) => a.f - b.f);
+  window.exportCues = () => autoCues().filter((c) => { const s = shotAt(c.f); return !c.world || (s && s.world.id === c.world); }).sort((a, b) => a.f - b.f);
   window.runQA = (frames) => runQA(frames || [...Array(total).keys()], cam);
   window.ready = true;
   return { cam, total };
@@ -62,3 +62,20 @@ function runQA(frames, cam) {
       const key = "line:" + s.line.join("-"); W._line = W._line || {}; if (W._line[key] == null) W._line[key] = { side, shot: s.name }; else if (side !== W._line[key].side && !s.cross) push(warnings, `line:${s.name}`, `shot "${s.name}" crosses the 180-degree line of ${s.line.join(" / ")} (set in "${W._line[key].shot}")`); } }
   return { errors, warnings, frames: frames.length };
 }
+
+// ---------------------------------------------------------------- sound cues: the world's explicit cues + what the picture implies
+// foot plants (bare feet soft; dirt outdoors), sitting down / standing up (chair), pickups and putdowns, knocks, pours,
+// phone rings. A cue belongs to its world: it only sounds while a shot of that world is on screen.
+function autoCues() { const out = [];
+  for (const W of Object.values(WORLDS)) { const outdoor = !!W.terrain;
+    for (const c of W.cues) { const m = { ring: "phone_ring", dawn: "birds" }[c.name]; const x = Object.assign({ world: W.id }, c, m ? { name: m } : {});
+      if (c.name === "pour") Object.assign(x, { name: "pour_start", until: c.f + Math.round((c.dur || 2) * 30) }); out.push(x); }
+    for (const A of Object.values(W.actors)) { if (!A.compiled) A.compile(); const bare = (A.C.outfit || []).some((g) => g.kind === "bare");
+      for (const ph of A.phases || []) {
+        if (ph.kind === "walk" && ph.g && ph.g.prints) for (const pr of ph.g.prints) out.push({ world: W.id, f: Math.round(pr.f), name: "step", soft: bare, surface: outdoor ? "dirt" : "floor", who: A.id });
+        if (ph.kind === "sit" || ph.kind === "stand") out.push({ world: W.id, f: Math.round(ph.f0 + (ph.f1 - ph.f0) * 0.7), name: "chair", who: A.id }); }
+      for (const a of A.acts || []) { if (a.kind === "pickup") out.push({ world: W.id, f: Math.round(a.f0 + a.dur * 0.5), name: "pickup_" + (a.o.obj || "x"), who: A.id });
+        if (a.kind === "putdown") out.push({ world: W.id, f: Math.round(a.f0 + a.dur * 0.6), name: "putdown_" + (a.o.obj || "x"), who: A.id });
+        if (a.kind === "untie") out.push({ world: W.id, f: Math.round(a.f0 + a.dur * 0.4), name: "cloth", dur: a.dur / 60, who: A.id }); } } }
+  return out; }
+

@@ -94,7 +94,8 @@ W.kit(id, kind, { at: [x, y(, z)], yaw, st: {states}, o: {build options}, moves:
 W.kit(id, kind, { on: [kitId, anchor, [right, fwd]], yaw });     // on another kit's anchor
 W.set(f, kitId, { ringing: true }, "why")                       // a state change has a cause (QA reads the why)
 W.tween(f, dur, kitId, { door0: 1 }, "why")  ·  W.slide(f, dur, kitId, from, to, { yaw })   // moving vehicles roll their wheels
-W.cue(f, "knock", { n, dur })        // sounds the world cannot infer (footsteps, doors, rings are cued automatically)
+W.cue(f, "knock", { n, dur })        // sounds the world cannot infer. Implied sounds are added by exportCues: every foot plant
+                                     // (bare = soft, outdoors = dirt), sit / stand (chair), pickup / putdown, untie (cloth)
 W.fx("stream", f0, f1, { kit: "bottle", mouth: [0, 0, 26], to: [x, y, z], col })   // poured liquid with splash + puddle
 W.note(text)                         // a continuity note shown in QA
 W.groundAt(x, y) · W.groundUnder(x, y, r) · W.kitPos(id) · W.anchorAt([kit, anchor, off]) · W.seatOf("kit:seat")
