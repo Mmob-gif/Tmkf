@@ -28,6 +28,8 @@ function WORLD(o = {}) {
   W.set = (f, id, st, why) => { W.events.push({ f, type: "set", id, st, why }); return W; };
   W.tween = (f, dur, id, st, why) => { W.events.push({ f, type: "tween", id, st, dur, why }); return W; };
   W.move = (f, id, place, why) => { W.events.push({ f, type: "move", id, place, why }); return W; };
+  // an object travelling on its own power (a truck on the road, a cart pulled by an ox, a ball rolling): from -> to over dur frames
+  W.slide = (f, dur, id, from, to, o = {}) => { W.events.push({ f, type: "slide", id, from, to, dur, yaw: o.yaw, ease: o.ease || "lin", why: o.why || "moves on its own power" }); return W; };
   W.cue = (f, name, o2 = {}) => { W.cues.push(Object.assign({ f, name }, o2)); return W; }; // a sound cue (sfx list for the audio step)
   W.note = (txt) => W.notes.push(txt);
   // ---------------------------------------------------------------- actors
@@ -67,7 +69,7 @@ function makeActor(W, C, opt) {
   A.give = (f0, dur, prop, toId, hand = "R", toHand = "R") => { const a = { kind: "give", f0, dur, prop, hand, to: toId, toHand }; A.acts.push(a);
     W.events.push({ f: Math.round(f0 + dur * 0.6), type: "move", id: prop, place: { hand: [toId, toHand] }, by: C.id, act: "give" }); return A; };
   A.hold = (f0, dur, hand = "R", o = {}) => A.do("hold", f0, dur, Object.assign({ hand }, o));
-  A.face = (f0, expr, dur = 1e9, o = {}) => { A.faces.push(Object.assign({ f0, expr, dur }, o)); return A; };
+  A.face = (f0, expr, dur = 1e9, o = {}) => { if (typeof EXPR !== "undefined" && !EXPR[expr]) throw new Error(`${C.id}: no expression "${expr}" (have: ${Object.keys(EXPR).join(" ")})`); A.faces.push(Object.assign({ f0, expr, dur }, o)); return A; };
   A.look = (f0, f1, target, w = 1) => { A.looks.push({ f0, f1, target, w }); return A; };
   A.say = (f0, f1, o = {}) => { A.says.push(Object.assign({ f0, f1 }, o)); return A; };
   A.wears = (f0, state) => { A.wear.push({ f0, state }); return A; }; // C.wear changes (bandage on / off, wound, oil, haldi)
@@ -140,6 +142,7 @@ function objState(W, inst, f) {
   for (const e of W.events) { if (e.id !== inst.id) continue; if (e.f > f) break;
     if (e.type === "set") Object.assign(st, e.st);
     else if (e.type === "move") place = e.place;
+    else if (e.type === "slide") { const u0 = clamp((f - e.f) / Math.max(1, e.dur)), u = e.ease === "lin" ? u0 : sm(u0); place = { at: V3.lerp(e.from, e.to, u), yaw: e.yaw ?? inst.yaw }; }
     else if (e.type === "tween") { const u = sm(clamp((f - e.f) / Math.max(1, e.dur))); for (const k in e.st) { const v = e.st[k]; const from = st[k] ?? 0; st[k] = typeof v === "number" ? L(from, v, u) : v; } } }
   return { place, st };
 }
@@ -257,7 +260,9 @@ function placeGripWorld(W, id, place, f) {
 }
 // mouth from the voice envelope while speaking (+ syllable-like variation so it is not a flapping trap)
 function sayOpen(A, f) { for (const s of A.says) if (f >= s.f0 && f <= s.f1) { const v = typeof talkRaw === "function" ? talkRaw(f) : 0.5 + 0.5 * Math.sin(f * 0.9); const e = Math.min(sm(clamp((f - s.f0) / 3)), sm(clamp((s.f1 - f) / 3))); return v < 0.1 ? 0 : clamp(v * 1.15) * e * (s.amount ?? 1); } return 0; }
-function talkVis(f, o) { if (o < 0.15) return "mm"; const k = Math.floor(f / 4), h = hash(k * 1.7); if (o > 0.7) return h < 0.6 ? "aa" : "oh"; return h < 0.3 ? "ee" : h < 0.55 ? "oh" : h < 0.8 ? "aa" : "oo"; }
+function talkVis(f, o) {
+  if (typeof VIS !== "undefined" && VIS[f] && VIS[f] !== " ") { const m = { a: "aa", e: "ee", o: "oh", u: "oo", m: "mm", f: "ee" }[VIS[f]]; return o < 0.12 ? "mm" : m || "aa"; } // tools/visemes.py (from the words)
+  if (o < 0.15) return "mm"; const k = Math.floor(f / 4), h = hash(k * 1.7); if (o > 0.7) return h < 0.6 ? "aa" : "oh"; return h < 0.3 ? "ee" : h < 0.55 ? "oh" : h < 0.8 ? "aa" : "oo"; }
 
 // ---------------------------------------------------------------- lights + draw
 function worldLights(W, f) {

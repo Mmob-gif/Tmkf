@@ -246,10 +246,20 @@ function hairVolumes(C, S, f) {
   if (st === "ponytail") { const tie = W([0, -r * 0.92, r * 0.42]); out.push({ d: CAM.depth(tie), draw: () => drawSphere(T3.id(), tie, r * 0.2, hc), tag: "hair" }); out.push(...chain(tie, M.H * 0.17 * (hp.len || 1), 6, r * 0.24, r * 0.1, 3, hc, T3.mv(Fh.R, [0, -1, -0.6]))); }
   if (st === "bun") { const b = W([0, -r * 0.78, r * 0.62]); out.push({ d: CAM.depth(b), draw: () => drawSphere(T3.id(), b, r * 0.38, hc), tag: "hair" }); }
   if (st === "braid") { let p = W([0, -r * 0.9, -r * 0.3]); const segs = []; for (let i = 0; i < 7; i++) { const q = V3.add(p, [0, -1.5, -r * 0.34]); segs.push(q); p = q; } segs.forEach((q, i) => out.push({ d: CAM.depth(q) + 0.3, draw: () => drawSphere(T3.id(), q, r * (0.2 - i * 0.012), i % 2 ? shade(hc, -0.08) : hc), tag: "hair" })); }
-  if (st === "jata") { // matted locks of a sadhu: a high knot of locks on top + thick locks hanging down the back and over the shoulders
-    const knot = W([0, -r * 0.15, r * 1.05]); out.push({ d: CAM.depth(knot) - 0.2, draw: () => { drawSphere(T3.id(), knot, r * 0.42, hc); drawSphere(T3.id(), V3.add(knot, T3.mv(Fh.R, [0, 0, r * 0.32])), r * 0.28, shade(hc, -0.04)); }, tag: "hair" });
-    const n = 8; for (let i = 0; i < n; i++) { const a = -Math.PI * 0.42 + (i / (n - 1)) * Math.PI * 0.84; const root = W([Math.sin(a) * r * 0.88, -Math.cos(a) * r * 0.8, -r * 0.1]); out.push(...chain(root, M.H * 0.2 * (hp.len || 1), 5, r * 0.27, r * 0.2, i * 2.3, i % 2 ? shade(hc, -0.06) : hc, T3.mv(Fh.R, [Math.sin(a) * 0.3, -0.5, -1]))); }
-    for (const sx of [1, -1]) out.push(...chain(W([sx * r * 0.86, r * 0.05, -r * 0.1]), M.H * 0.15, 4, r * 0.22, r * 0.16, 5 + sx * 2, hc, [sx * 0.1, 0.25, -1]));
+  if (st === "jata") { // matted locks of a sadhu (jata-joota): a coiled knot of locks on the crown, locks wound round it, and TAPERED
+    // locks of different lengths and tones hanging down the BACK (none over the face). Tapered tips and knots read as hair, not fingers.
+    const knot = W([0, -r * 0.12, r * 1.02]), kc = shade(hc, -0.05);
+    out.push({ d: CAM.depth(knot) - 0.2, draw: () => { drawSphere(T3.id(), knot, r * 0.44, kc); drawSphere(T3.id(), V3.add(knot, T3.mv(Fh.R, [r * 0.05, r * 0.02, r * 0.34])), r * 0.31, hc);
+      drawSphere(T3.id(), V3.add(knot, T3.mv(Fh.R, [-r * 0.04, -r * 0.02, r * 0.58])), r * 0.18, shade(hc, 0.05));
+      for (let k = 0; k < 5; k++) { const a0 = k * 1.26, a1 = a0 + 1.1, z = r * (0.05 + k * 0.1), rr = r * (0.47 - k * 0.04);
+        drawCapsule(V3.add(knot, T3.mv(Fh.R, [Math.cos(a0) * rr, Math.sin(a0) * rr, z])), V3.add(knot, T3.mv(Fh.R, [Math.cos(a1) * rr, Math.sin(a1) * rr, z + r * 0.06])), r * 0.07, r * 0.06, k % 2 ? shade(hc, -0.12) : shade(hc, -0.02)); } }, tag: "hair" });
+    const n = 7; for (let i = 0; i < n; i++) { const a = -Math.PI * 0.34 + (i / (n - 1)) * Math.PI * 0.68 + Math.sin(i * 7.3) * 0.06;
+      const root = W([Math.sin(a) * r * 0.86, -Math.cos(a) * r * 0.82, -r * (0.05 + 0.08 * Math.abs(Math.sin(i * 3.1)))]), lenK = 0.7 + 0.35 * Math.abs(Math.sin(i * 5.7 + 1));
+      const tone = [hc, shade(hc, -0.1), shade(hc, 0.06)][i % 3];
+      const parts = chain(root, M.H * 0.19 * lenK * (hp.len || 1), 6, r * 0.17, r * 0.05, i * 2.3, tone, T3.mv(Fh.R, [Math.sin(a) * 0.25, -0.6, -1]));
+      out.push(...parts); }
+    // two thin short locks behind the ears (they frame the face from the side without covering it)
+    for (const sx of [1, -1]) out.push(...chain(W([sx * r * 0.82, -r * 0.3, -r * 0.05]), M.H * 0.1, 4, r * 0.12, r * 0.04, 5 + sx * 2, shade(hc, -0.06), [sx * 0.15, -0.35, -1]));
   }
   if (st === "spiky") for (let i = 0; i < 5; i++) { const a = (i / 4 - 0.5) * 1.3; const b0 = W([Math.sin(a) * r * 0.5, -r * 0.1, r * 0.92]), tip = W([Math.sin(a) * r * 0.8, -r * 0.3, r * 1.35]); out.push({ d: CAM.depth(b0) - 0.1, draw: () => drawCapsule(b0, tip, r * 0.2, r * 0.03, hc), tag: "hair" }); }
   return out;

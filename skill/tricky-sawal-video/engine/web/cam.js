@@ -33,7 +33,7 @@ function frameSpan(c, top, span, yawCam, o = {}) {
   let camZ = typeof hgt === "number" ? hgt : hgt === "high" ? top[2] + Math.max(30, span * 0.45) : hgt === "low" ? Math.max(20, top[2] - span * 0.9 - 25) : hgt === "ground" ? 14 : top[2] - span * 0.22;
   const back = fwdOf(yawCam), pos = [c[0] - back[0] * d, c[1] - back[1] * d, camZ];
   // aim so the top of the head sits just under the top of frame (headroom), the rest of the span below it
-  const head = o.headroom ?? (span < 0.25 * 170 ? -0.02 : 0.07), aimZ = top[2] - span * (0.5 + head);
+  const frameH = span / 0.9, head = o.headroom ?? (span < 0.25 * 170 ? -0.02 : span > 0.6 * 170 ? 0.07 : 0.05), aimZ = top[2] + frameH * head - frameH / 2; // headroom: the top of the head sits `head` of the frame height below the top edge (CU crops the hair a little)
   let look = [c[0], c[1], aimZ];
   // lead room: the subject sits off-centre, looking into the larger side of the frame (o.side: -1 left third, +1 right third)
   if (o.off) { const r = rightOf(yawCam); look = V3.add(look, V3.mul(r, -o.off * d * (W / 2) / fpx)); }
@@ -62,6 +62,20 @@ function blocked(WD, p, q, f, skip = []) {
     for (let i = 0; i <= 24; i++) { const x = V3.lerp(p, q, i / 24 * 0.92); for (const [a, b, r] of caps) { const ab = V3.sub(b, a), L2 = V3.dot(ab, ab), u = L2 ? clamp(V3.dot(V3.sub(x, a), ab) / L2) : 0; if (V3.dist(x, V3.add(a, V3.mul(ab, u))) < r) { n++; break; } } } }
   return n;
 }
+// does the line of sight p -> q pass through a room WALL (anywhere but a door / window opening)? returns the number of walls crossed.
+// Real cameras film through doors and windows, never through walls: every camera helper scores this, and QA (S1) reports it.
+function wallBlocked(WD, p, q) {
+  let n = 0;
+  for (const rm of (WD.stage && WD.stage.rooms) || []) {
+    const walls = { S: [1, rm.y0, rm.x0, rm.x1], N: [1, rm.y1, rm.x0, rm.x1], W: [0, rm.x0, rm.y0, rm.y1], E: [0, rm.x1, rm.y0, rm.y1] };
+    for (const k in walls) { if ((rm.skip || []).includes(k)) continue; const [ax, line, lo, hi] = walls[k];
+      const a = ax ? p[1] : p[0], b = ax ? q[1] : q[0]; if ((a - line) * (b - line) > 0 || a === b) continue;
+      const t = (line - a) / (b - a), along = ax ? L(p[0], q[0], t) : L(p[1], q[1], t), z = L(p[2], q[2], t); if (along < lo || along > hi || z > (rm.h || 290)) continue;
+      const s0 = along - lo, open = (rm.openings || []).some((o) => o.wall === k && s0 > o.at + 3 && s0 < o.at + o.w - 3 && z > (o.z0 ?? 0) && z < (o.z1 ?? 210));
+      if (!open) n++; }
+  }
+  return n;
+}
 // how much of the subject do other people cover (their body points that fall inside the subject's screen box, nearer than it)?
 function inFrameBlock(WD, sp, A, f, id, box) {
   const keep = { pos: CAM.pos, yaw: CAM.yaw, pitch: CAM.pitch, roll: CAM.roll, mm: CAM.mm }; CAM.look(sp.pos, sp.look, sp.mm, sp.roll || 0);
@@ -84,11 +98,15 @@ CAM3.single = (WD, f, id, o = {}) => {
   // a single must see its subject: if other people would cover the frame in front of them, the camera swings round
   const base = o.angle ?? 25; if (o.clear === false) return make(base);
   let best = 1e9, bestS = null;
-  for (const dA of [0, 10, -10, 20, -20, 30, -30, 45, -45, 60, -60]) { const sp = make(base + dA), sc = inFrameBlock(WD, sp, A, f, id) + 3 * blocked(WD, sp.pos, A.eyes, f, [id]) + Math.abs(dA) * 0.004; if (sc < best) { best = sc; bestS = sp; bestS.angle = base + dA; } if (sc < 0.05) break; }
+  for (const dA of [0, 10, -10, 20, -20, 30, -30, 45, -45, 60, -60]) { const sp = make(base + dA), sc = inFrameBlock(WD, sp, A, f, id) + 3 * blocked(WD, sp.pos, A.eyes, f, [id]) + 8 * wallBlocked(WD, sp.pos, A.eyes) + Math.abs(dA) * 0.004; if (sc < best) { best = sc; bestS = sp; bestS.angle = base + dA; } if (sc < 0.05) break; }
   return bestS;
 };
 // over the shoulder: camera behind `over`'s shoulder (side "R" | "L" of over's body), looking at `at`'s face
 CAM3.ots = (WD, f, over, at, o = {}) => {
+  // side "auto" (or none given): the shoulder whose camera sees the subject through no wall / door jamb and past no one else
+  if (!o.side || o.side === "auto") { const Ab0 = actorAnchor(WD, at, f); let best = null, bs = 1e9;
+    for (const sd of ["R", "L"]) { const sp = CAM3.ots(WD, f, over, at, Object.assign({}, o, { side: sd })), sc = 8 * wallBlocked(WD, sp.pos, Ab0.eyes) + 3 * blocked(WD, sp.pos, Ab0.eyes, f, [at, over]) + (sd === "R" ? 0 : 0.1); if (sc < bs) { bs = sc; best = sp; } }
+    return best; }
   // Solved like a camera operator does it: the lens is chosen for the subject's shot size, then the camera slides sideways until
   // the near shoulder sits at the frame edge (about 1/8 of the width in) while the subject's eyes sit on the other third.
   const B = actorAnchor(WD, over, f), Ab = actorAnchor(WD, at, f), side = o.side === "L" ? -1 : 1;
@@ -128,7 +146,7 @@ CAM3.insert = (WD, f, id, o = {}) => {
   const make = (yawCam) => ({ pos: V3.add(c, [-Math.sin(yawCam * D2R) * Math.cos(elev) * d, -Math.cos(yawCam * D2R) * Math.cos(elev) * d, Math.sin(elev) * d]), look: c, mm, roll: o.roll || 0 });
   const box = [V3.add(c, [-fill / 3, 0, -fill / 4]), V3.add(c, [fill / 3, 0, fill / 4]), V3.add(c, [0, -fill / 3, 0]), V3.add(c, [0, fill / 3, 0])];
   let best = 1e9, bestS = null; const base = o.yaw ?? 0;
-  for (const dA of [0, 20, -20, 40, -40, 60, -60, 90, -90, 180]) { const sp = make(base + dA); if (o.clear === false) return sp; const sc = inFrameBlock(WD, sp, { eyes: c }, f, null, box) + 3 * blocked(WD, sp.pos, c, f, []) + Math.abs(dA) * 0.002; if (sc < best) { best = sc; bestS = sp; } if (sc < 0.05) break; }
+  for (const dA of [0, 20, -20, 40, -40, 60, -60, 90, -90, 180]) { const sp = make(base + dA); if (o.clear === false) return sp; const sc = inFrameBlock(WD, sp, { eyes: c }, f, null, box) + 3 * blocked(WD, sp.pos, c, f, []) + 8 * wallBlocked(WD, sp.pos, c) + Math.abs(dA) * 0.002; if (sc < best) { best = sc; bestS = sp; } if (sc < 0.05) break; }
   return bestS;
 };
 // point of view: from the eyes of `who`, looking at target (actor / object / point)
@@ -194,7 +212,11 @@ function drawWorldFrame(WD, f, spec, o = {}) {
 const SHOT3 = (s) => {
   s.kind3 = true;
   s.bg = null; s.still = true;
-  s.render = (f) => { const t = f - s.a, spec0 = typeof s.cam === "function" ? s.cam(f, t, s.world) : s.cam; s._spec = spec0; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = s.clear || "#000"; g.fillRect(0, 0, W, H); drawWorldFrame(s.world, f, spec0, s); };
+  s.render = (f) => { const t = f - s.a; let spec0 = typeof s.cam === "function" ? s.cam(f, t, s.world) : s.cam;
+    // a real camera is never dead still: a slow push-in (s.push of the distance over the shot, default 4 %) and a handheld breath
+    // (s.breath, default 0.3). s.locked: true keeps a tripod-still frame (only when the story wants stillness, e.g. a held tableau).
+    if (!s.locked) { const u = clamp(t / Math.max(1, s.b - s.a)), push = s.push ?? 0.04; spec0 = CAM3.hand(Object.assign({}, spec0, { pos: V3.lerp(spec0.pos, spec0.look, push * eio(u)) }), f, s.breath ?? 0.3); }
+    s._spec = spec0; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = s.clear || "#000"; g.fillRect(0, 0, W, H); drawWorldFrame(s.world, f, spec0, s); };
   return SHOT(s);
 };
 // film.js calls s.render when it exists (see drawShot)

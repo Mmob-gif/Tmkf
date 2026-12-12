@@ -42,11 +42,13 @@ function drapeTube(o) {
   }
   // folds, motion lag, wind, sway (more towards the hem). Stays clear of the floor.
   const vel = o.vel || [0, 0, 0], sp = Math.hypot(vel[0], vel[1]);
+  // motion lag: the hem trails a walk by ~12 cm and a run by ~25 cm at most (cloth is light, but it is not a wedding train)
+  const lagMax = 25, lk = Math.min(5, lagMax / Math.max(0.01, sp)), lvx = -vel[0] * lk, lvy = -vel[1] * lk;
   for (let j = 0; j < n; j++) { const s = strips[j], N2 = s.pts.length - 1; for (let i = 1; i <= N2; i++) { const k = i / Math.max(1, N2), drop = (s.pts[0][2] - s.pts[i][2]) / Math.max(30, o.len);
       const fold = (o.folds ?? 1) * (0.022 + 0.03 * k) * Math.sin(j * (Math.PI * 2 / n) * 7 + (o.seed || 0)) * Math.min(1, drop * 2.2);
       const P = s.pts[i]; const rx = P[0] - o.cx, ry = P[1] - o.cy;
       let ox = rx * fold, oy = ry * fold;
-      const lag = clamp(drop, 0, 1) ** 1.4; ox += (-vel[0] * 2.2 + WIND3[0] * 3) * lag * 6; oy += (-vel[1] * 2.2 + WIND3[1] * 3) * lag * 6;
+      const lag = clamp(drop, 0, 1) ** 1.4; ox += (lvx + WIND3[0] * 18) * lag; oy += (lvy + WIND3[1] * 18) * lag;
       const sw = Math.sin((o.f || 0) * (0.08 + sp * 0.03) + j * 0.5 + (o.seed || 0)) * (0.4 + sp * 1.2 + V3.len(WIND3) * 3) * lag;
       ox += -s.u[1] * sw; oy += s.u[0] * sw; P[0] += ox; P[1] += oy; } }
   return strips;

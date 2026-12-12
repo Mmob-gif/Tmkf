@@ -265,6 +265,10 @@ function personParts(C, S, f) {
     }, "foot" + s, false);
   }
   // --- clothes that hang (robe, kurta, coat tails, frock, skirt): cloth.js
+  // legs are INSIDE a robe / dress / skirt (and the thighs inside a kurta): draw them between the back and the front of the cloth,
+  // never in front of it. Only what shows below the hem stays visible (a leg can never poke out through the front of a robe).
+  if (C.long || C.midLen || C.bottomSkirt) { const pd = CAM.depth(J.pelvis), inside = C.long || C.bottomSkirt ? /^(th|sh|foot)[RL]$/ : /^th[RL]$/;
+    for (const p of parts) if (p.tag && inside.test(p.tag)) p.d = clamp(p.d, pd - 4, pd + 4); }
   if (C.long || C.midLen || C.bottomSkirt) for (const cp of clothParts(C, S, f)) parts.push(cp);
   // --- over-garments (shawl / dupatta / cape) and accessories
   if (C.over && C.over.kind !== "coat") for (const cp of overParts(C, S, f)) parts.push(cp);

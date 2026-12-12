@@ -103,7 +103,7 @@ function roomItems(rm, f, opt) {
   // ceiling (inside only)
   if (rm.ceiling !== false && inside) { const cc = (rm.ceiling && rm.ceiling.col) || shade(wc, 0.04); addItem({ name: rm.id + ":ceil", layer: 0, hull: { c: [(rm.x0 + rm.x1) / 2, (rm.y0 + rm.y1) / 2, h + 3], yaw: 0, h: [(rm.x1 - rm.x0) / 2, (rm.y1 - rm.y0) / 2, 3] }, draw: () => { fillSP(projPoly([[rm.x0, rm.y1, h], [rm.x1, rm.y1, h], [rm.x1, rm.y0, h], [rm.x0, rm.y0, h]]), shade(cc, -0.12), 1); } }); }
   // roof slab with an overhang (outside view) + sign board
-  if (rm.roof !== false && !inside) { const ov = (rm.roof && rm.roof.over) ?? 40, rc = (rm.roof && rm.roof.col) || "#8a8a86", rh = (rm.roof && rm.roof.h) || 14;
+  if (rm.roof !== false && !inside && !(opt && opt.plan)) { const ov = (rm.roof && rm.roof.over) ?? 40, rc = (rm.roof && rm.roof.col) || "#8a8a86", rh = (rm.roof && rm.roof.h) || 14;
     const T = T3.make([(rm.x0 + rm.x1) / 2, (rm.y0 + rm.y1) / 2, h], 0); addItem({ name: rm.id + ":roof", layer: 0, hull: { c: [T.t[0], T.t[1], h + rh / 2], yaw: 0, h: [(rm.x1 - rm.x0) / 2 + ov, (rm.y1 - rm.y0) / 2 + ov, rh / 2] }, draw: () => drawBox(T, [0, 0, rh / 2], [(rm.x1 - rm.x0) / 2 + ov, (rm.y1 - rm.y0) / 2 + ov, rh / 2], rc, { tones: 3 }) }); }
   if (rm.sign) { const sg = rm.sign, wdef = walls[sg.wall || "S"], n = wdef.n, ux = (wdef.b[0] - wdef.a[0]), uy = (wdef.b[1] - wdef.a[1]), l = Math.hypot(ux, uy), at = sg.at ?? l / 2;
     const cx = wdef.a[0] + ux / l * at - n[0] * (t + 4), cy = wdef.a[1] + uy / l * at - n[1] * (t + 4), T = T3.make([cx, cy, sg.z ?? h - 70], Math.atan2(-n[0], -n[1]) / D2R), sw = sg.w || 220, shh = sg.h || 60;

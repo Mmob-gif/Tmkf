@@ -21,6 +21,13 @@ def main(src, dst):
         elif n == "fire_start": out.append((t, "fire", 0.45, 0.0, round(max(1.0, (c.get("until", c["f"] + 120) - c["f"]) / 30.0), 2)))
         elif n.startswith("pickup_") or n.startswith("putdown_"): out.append((t, "tap" if "phone" in n or "bottle" in n else "cloth", 0.3, 0.0, None))
         elif n in ("chair", "cloth", "door_open", "glass", "match", "creak", "thump", "splash"): out.append((t, n, 0.45, 0.0, None))
+        elif n in ("truck", "night", "room_tone", "fire", "pour", "rain", "crickets", "breeze", "birds"): out.append((t, n, {"truck": 0.8, "night": 0.35, "room_tone": 0.25}.get(n, 0.4), 0.0, c.get("dur", 3.0)))
+    # the same sound twice within 0.2 s (an explicit cue + the one the event implies) is one sound
+    out.sort(key=lambda x: x[0]); ded = []
+    for x in out:
+        if any(y[1] == x[1] and abs(y[0] - x[0]) < 0.2 and x[1] not in ("step", "step_bare", "step_dirt") for y in ded[-6:]): continue
+        ded.append(x)
+    out = ded
     with open(dst, "w") as f:
         f.write("# made by world_sfx.py from the world timeline: do not edit by hand, re-run it after changing scenes\n")
         f.write("SFX_WORLD = [\n" + "".join(f"    ({t:.3f}, {name!r}, {g}, {p}, {d!r}),\n" for t, name, g, p, d in out) + "]\n")

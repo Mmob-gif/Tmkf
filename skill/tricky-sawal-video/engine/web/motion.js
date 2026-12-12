@@ -162,7 +162,7 @@ ACT("hold", (C, A, f, ctx) => { const S = ctx.base, k = A.hand || "R", M = C.M, 
   return { w, arms: { [k]: { ik: at, hand: { pose: A.pose || "grip", palm: A.palm, fwd: A.fwd } } } }; });
 // look at a phone held in the hand: hand in front of the chest, palm (and screen) towards the eyes
 ACT("phoneLook", (C, A, f, ctx) => { const S = ctx.base, k = A.hand || "R", M = C.M, w = env3(f, A.f0, A.dur, A.in ?? 10, A.out ?? 10);
-  const eye = headPt(S, [0, M.r * 0.9, 0]), at = bodyPt(S, [sideX(k) * 0.035 * M.H, 0.19 * M.H, 0.02 * M.H]);
+  const eye = headPt(S, [0, M.r * 0.9, 0]), yw = S.P.yaw || 0, at = V3.add(eye, V3.add(V3.mul(fwdOf(yw), 0.17 * M.H), V3.add(V3.mul(rightOf(yw), sideX(k) * 0.03 * M.H), [0, 0, -0.15 * M.H]))); // a phone is read ~28 cm in front of the eyes and ~24 cm below them (never down at the lap)
   const palm = V3.norm(V3.sub(eye, at)), fwd = V3.norm(V3.add(V3.cross(palm, rightOf(S.P.yaw)), [0, 0, 0.0])); const fw2 = V3.norm(V3.sub([0, 0, 1], V3.mul(palm, palm[2])));
   const tap = A.tap ? Math.max(0, Math.sin((f - A.f0) * 0.6)) : 0; void fwd;
   return { w, arms: { [k]: { ik: at, hand: { pose: "phone", palm, fwd: fw2, curl: 1 - tap * 0.2 } } }, look: V3.add(at, [0, 0, 2]), head: { bend: 8 * w } }; });
