@@ -18,9 +18,9 @@ function hairline(style, az) {
 function capGeo(M, style, thick, seed = 1) {
   const g = headGeo(M), P = g.attributes.position, r = M.rH; const rnd = rng(seed);
   for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); const az = Math.atan2(x, y) / D2R, el = Math.atan2(z, Math.hypot(x, y)) / D2R;
-    const hl = hairline(style, az), inside = el - hl; const len = Math.hypot(x, y, z); const k = clamp(inside / 6 + 0.5);
+    const hl = hairline(style, az), inside = el - hl; const len = Math.hypot(x, y, z); const k = clamp(inside / 9 + 0.5);
     const top = clamp((el - 20) / 60); let t = thick * (0.55 + 0.45 * top) * (1 + 0.12 * fbm(x * 0.2, y * 0.2, z * 0.2 + seed, 3));
-    if (style === "short" || style === "crew") t *= 0.85; const s = k > 0.5 ? (len + t * sm((k - 0.5) * 2)) / len : (len - 0.6) / len;
+    if (style === "short" || style === "crew") t *= 0.85; const s = (len + lerp(-0.6, t, sm(k))) / len; // continuous: the edge is the smooth line where the offset crosses zero (no stair steps on the grid)
     P.setXYZ(i, x * s, y * s, z * s); }
   P.needsUpdate = true; g.computeVertexNormals(); return g;
 }

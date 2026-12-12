@@ -53,14 +53,16 @@ export function buildWardrobe(P) {
     if (["shirt", "tshirt", "blouse", "scrubs", "kurta", "robe", "labcoat", "jacket", "sweater", "vest", "frock"].includes(k)) {
       P.neckEase = Math.max(P.neckEase || 0, e0 + 0.8);
       const len = LEN[g.len || ({ kurta: "knee", robe: "ankle", labcoat: "knee", frock: "knee", blouse: "tucked", jacket: "hip", vest: "hip" }[k] || "hip")] * H;
-      const neck = g.neck || ({ shirt: "collar", tshirt: "round", blouse: "round", scrubs: "v", kurta: "mandarin", robe: "round", labcoat: "open", jacket: "collar", sweater: "round", vest: "v", frock: "round" }[k]);
+      const neck = g.neck || ({ shirt: "collar", tshirt: "round", blouse: "round", scrubs: "v", kurta: "mandarin", robe: "round", labcoat: "open", jacket: "collar", sweater: "round", vest: "v", frock: "scoop" }[k]);
       const isOpen = k === "labcoat" || (k === "jacket" && g.open !== false) || g.open;
       const neckZ = M.zNeck + 0.022 * H, vDepth = neck === "v" ? 0.075 * H : neck === "open" ? 0.17 * H : 0;
-      const neckline = (phi) => { const a = Math.abs(phi); if (vDepth && a < 38) return neckZ - vDepth * (1 - a / 38); return neckZ + (a > 100 ? 0.006 * H : 0); };
+      const neckline = (phi) => { const a = Math.abs(phi); if (vDepth && a < 38) return neckZ - vDepth * (1 - a / 38);
+        if (neck === "scoop") return neckZ - 0.012 * H - (a < 80 ? 0.03 * H * Math.cos((a / 80) * Math.PI / 2) : 0) + (a > 120 ? 0.004 * H : 0); // a child's frock / blouse: open round scoop, the neck shows
+        return neckZ + (a > 100 ? 0.006 * H : 0); };
       const skirtStart = len >= 0.455 * H ? len : 0.5 * H; // below the hips long garments are draped (they must swing round the legs)
       const openHalf = isOpen ? (z) => (z > 0.74 * H ? lerp(4, 26, clamp((z - 0.74 * H) / (0.06 * H))) : 4) : null;
-      const draped = len < 0.455 * H, shellEase = (z) => e0 + (z < 0.56 * H ? 0.6 + (0.56 * H - z) * 0.05 : 0);
-      const shell = shellGeo(M, { z0: draped ? skirtStart - 0.028 * H : skirtStart, z1: neckZ + 0.012 * H, ease: (z) => e0 + (z < 0.56 * H ? 0.6 + (0.56 * H - z) * 0.05 : 0), neckline, openHalf, n: 40 });
+      const draped = len < 0.455 * H, shellEase = (z) => e0 + (z < 0.56 * H ? 0.6 * sm(clamp((0.56 * H - z) / (0.05 * H))) + (0.56 * H - z) * 0.05 : 0);
+      const shell = shellGeo(M, { z0: draped ? skirtStart - 0.028 * H : skirtStart, z1: neckZ + 0.012 * H, ease: (z) => e0 + (z < 0.56 * H ? 0.6 * sm(clamp((0.56 * H - z) / (0.05 * H))) + (0.56 * H - z) * 0.05 : 0), neckline, openHalf, n: 40 });
       clearLegs(shell, P, 0.62 * H, e0); add(shell, Object.assign({}, TORSO_BONES, { thighR: 0.2, thighL: 0.2 }), k + "Body");
       // sleeves
       const sl = SLEEVE[g.sleeve || ({ tshirt: "short", blouse: "short", scrubs: "short", vest: "none", frock: "cap", robe: "long" }[k] || "long")];
@@ -74,7 +76,7 @@ export function buildWardrobe(P) {
         if (neck === "collar") for (const sd of [-1, 1]) { // the two fold-down points of a shirt collar
           const a = torsoPoint(M, neckZ + 0.012 * H, sd * 12, e0 + 1.2), b = torsoPoint(M, neckZ - 0.035 * H, sd * 22, e0 + 1.0), c = torsoPoint(M, neckZ + 0.004 * H, sd * 48, e0 + 1.3);
           add(triGeo(a, b, c, 0.5), { chest: 1, neck: 0.6 }, k + "CollarTip", trim); } }
-      if (neck === "round" || neck === "v") { const pts = []; for (let j = 0; j <= 40; j++) { const phi = lerp(-180, 180, j / 40); pts.push(torsoPoint(M, neckline(phi), phi, e0 + 0.35)); }
+      if (neck === "round" || neck === "v" || neck === "scoop") { const pts = []; for (let j = 0; j <= 40; j++) { const phi = lerp(-180, 180, j / 40); pts.push(torsoPoint(M, neckline(phi), phi, e0 + 0.35)); }
         add(tube(pts, 0.006 * H, { closed: true, rseg: 6, flat: 0.5 }), { neck: 0.6, chest: 1 }, k + "Neck", trim); }
       if (neck === "open") { // a coat: notched lapels folded back on the chest + collar round the back of the neck
         for (const sd of [-1, 1]) { const pts = [[sd * 6, neckZ + 0.004 * H], [sd * 24, neckZ - 0.02 * H], [sd * 36, 0.745 * H], [sd * 10, 0.70 * H], [sd * 5, 0.745 * H]];
@@ -161,7 +163,9 @@ function clearLegs(geo, P, zMax, e0, extra = 0) {
   const segs = ["R", "L"].flatMap((s) => { const pts = legPts(M, skel.rest, s); return [[pts[0], pts[1]], [pts[1], V.lerp(pts[1], pts[2], 0.6)]]; });
   for (let i = 0; i < pos.count; i++) { let p = [pos.getX(i), pos.getY(i), pos.getZ(i)]; if (p[2] > zMax) continue;
     for (const [a, b] of segs) { const ab = V.sub(b, a), u = clamp(V.dot(V.sub(p, a), ab) / V.dot(ab, ab)), c = V.add(a, V.mul(ab, u)); const r = legRadius(M, 0) + R, d = V.sub(p, c); d[2] = 0; const dl = V.len(d);
-      if (dl < r && dl > 1e-3) p = V.add(p, V.mul(d, (r - dl) / dl)); }
+      // full push at and below the hip joint, fading out above it up to zMax (no ledge in the garment at zMax)
+      const w = p[2] <= a[2] ? 1 : 1 - sm(clamp((p[2] - a[2]) / Math.max(1, zMax - a[2])));
+      if (dl < r && dl > 1e-3) p = V.add(p, V.mul(d, ((r - dl) / dl) * w)); }
     pos.setXYZ(i, p[0], p[1], p[2]); }
   pos.needsUpdate = true; if (geo.index) geo.computeVertexNormals(); return geo;
 }
