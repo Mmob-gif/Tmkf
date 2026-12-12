@@ -149,6 +149,8 @@ export function grassField(T, area, o = {}) {
 // scatter kits over the terrain (each set on the low side of its footprint so it never hangs)
 export function scatter(T, kind, n, area, o = {}) { const R = rng(o.seed || 21), out = [], avoid = o.avoid || []; let tries = 0;
   while (out.length < n && tries++ < n * 30) { const x = lerp(area[0], area[2], R()), y = lerp(area[1], area[3], R()); if (avoid.some((r) => x > r[0] && x < r[2] && y > r[1] && y < r[3])) continue;
+    if (o.maxSlope != null) { const n = T.normalAt(x, y, 40); if (Math.sqrt(1 - n[2] * n[2]) / n[2] > o.maxSlope) continue; } // too steep for this kind
+    if (o.where && !o.where(x, y)) continue;
     if (out.some((k) => Math.hypot(k.x - x, k.y - y) < (o.minGap || 0))) continue; out.push({ x, y, yaw: R() * 360, s: lerp(o.sMin ?? 0.8, o.sMax ?? 1.25, R()), seed: Math.floor(R() * 1000) }); }
   return out.map((p) => { const k = (o.make || ((s) => s))(p); const kit = o.makeKit(kind, Object.assign({ seed: p.seed }, o.kitOpts || {}, k.opts || {})); const z = T.groundUnder(p.x, p.y, o.rad || 20);
     kit.place([p.x, p.y, z], p.yaw); kit.group.scale.setScalar(p.s); return kit; }); }

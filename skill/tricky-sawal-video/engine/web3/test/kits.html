@@ -26,7 +26,8 @@ for (let ki = 0; ki < kinds.length; ki++) {
   setGround(k.cut); const bb = new THREE.Box3().setFromObject(k.group); let back = null;
   if (pl === "hang") { back = mesh(box(Math.max(60, bb.max.x - bb.min.x + 40), 14, 10), toon("#8a6a48"), { at: [0, 0, lift + 5] }); scene.add(back); }
   if (pl === "wall") { back = mesh(box(Math.max(200, (bb.max.x - bb.min.x) * 1.4), 12, Math.max(lift + 80, bb.max.z - bb.min.z + 60), { base: true }), toon("#d8cdb4"), { at: [0, -6, 0] }); scene.add(back); }
-  const c = bb.getCenter(new THREE.Vector3()), s = bb.getSize(new THREE.Vector3()); const R = Math.max(s.x, s.y, s.z * 1.1) * 0.62 + 5;
+  let c = bb.getCenter(new THREE.Vector3()); const s = bb.getSize(new THREE.Vector3()); let R = Math.max(s.x, s.y, s.z * 1.1) * 0.62 + 5;
+  if (q.get("tgt")) c = new THREE.Vector3(...q.get("tgt").split(",").map(Number)); if (q.get("zoom")) R /= Number(q.get("zoom")); // close-up: ?tgt=x,y,z&zoom=4
   env.fitShadow([c.x, c.y, 0], R * 2);
   views.forEach((ang, vi) => { const f = fwdOf(ang), d = R * 3.6; cam.position.set(c.x + f[0] * d, c.y + f[1] * d, c.z + d * Math.sin(el * Math.PI / 180)); cam.up.set(0, 0, 1); cam.lookAt(c.x, c.y, c.z);
     cam.fov = 2 * Math.atan((R * 1.15) / d) * 180 / Math.PI; cam.aspect = CFG.W / CFG.H; cam.updateProjectionMatrix(); cam.near = Math.max(1, d - R * 3); cam.far = d + R * 40; cam.updateProjectionMatrix();

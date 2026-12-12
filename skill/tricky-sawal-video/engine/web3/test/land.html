@@ -1,0 +1,63 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../fonts.css"></head><body style="margin:0;background:#222">
+<canvas id="sheet"></canvas>
+<script type="importmap">{"imports":{"three":"../lib/three.module.js"}}</script>
+<script type="module">
+// land test: a hill with a plateau, the fort set ON it (skirt hides the slope), a trail up, a highway, grass, scattered
+// trees / bushes / rocks, all on the ground. Prints a QA line for every scattered kit (gap under it / sunk too deep).
+//   ?env=dawn&shots=far,trail,gate,side,road
+import * as THREE from "three";
+import { initRenderer, draw, CFG } from "../core/render.js";
+import { buildEnv } from "../core/env.js";
+import { FONT } from "../core/mat.js";
+import { makeKit } from "../kits/kit.js";
+import "../kits/all.js";
+import { makeTerrain, grassField, scatter } from "../kits/nature.js";
+const q = new URLSearchParams(location.search);
+initRenderer();
+const scene = new THREE.Scene(); const env = buildEnv(scene, q.get("env") || "dawn");
+const HILL = { c: [0, 9000], r: 7000, h: 2600, shape: 1.15, rough: 0.3, plateau: { r: 3600, z: 2600 } };
+const trail = [[-200, -1200], [-900, 1200], [-1800, 2800], [-1500, 4100], [-300, 5400], [0, 6150]];
+const T = makeTerrain({ seed: 4, hills: [HILL], roads: [{ pts: [[-12000, -2600], [12000, -2600]], w: 900, z: 0 }], trails: [{ pts: trail, w: 220 }],
+  near: { c: [0, 4000], size: 26000, cell: 120 }, noise: { amp: 30 } });
+scene.add(T.group);
+// the fort on the plateau: lowest ground under its footprint, the skirt (foot) reaches down past the highest point of the slope
+const fort = makeKit("fort", { w: 5200, d: 4200, h: 900, foot: 1200, rampDrop: 260, rampL: 1500 });
+const fc = [0, 9000], fz = T.groundUnder(fc[0], fc[1], 2900); fort.place([fc[0], fc[1], fz], 180); scene.add(fort.group);
+// highway life: a truck and a milestone; a clinic-sized hut near the trail foot
+const truck = makeKit("truck", { id: "truck" }); truck.place([2500, -2400, T.heightAt(2500, -2400)], 90); scene.add(truck.group);
+const ms = makeKit("milestone", { id: "ms", road: "NH", num: "48", place: "किला", km: 3 }); ms.place([-700, -1950, T.groundUnder(-700, -1950, 30)], 180); scene.add(ms.group);
+const avoid = [[-3900, 6300, 3900, 11900], [-12000, -3300, 12000, -1900]];
+const nearTrail = (x, y) => trail.some((p, i) => i < trail.length - 1 && segD([x, y], p, trail[i + 1]) < 260);
+function segD(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); }
+const scat = [];
+const addAll = (ks) => { for (const k of ks) { scene.add(k.group); scat.push(k); } };
+const free = (x, y) => !nearTrail(x, y);
+const S = (kind, n, area, o) => addAll(scatter(T, kind, n, area, Object.assign({ makeKit, avoid, minGap: 300 }, o)).filter((k) => free(k.group.position.x, k.group.position.y) || (k.group.visible = false)));
+S("tree", 26, [-9000, -1500, 9000, 9000], { seed: 3, rad: 30, maxSlope: 0.55, minGap: 1100, kitOpts: { type: "neem" }, make: (p) => ({ opts: { type: ["neem", "babool", "mango", "neem", "dry"][p.seed % 5] } }) });
+S("bush", 60, [-8000, -1600, 8000, 7000], { seed: 7, rad: 40, maxSlope: 0.7 });
+S("tree", 14, [-11000, -9000, 11000, -3600], { seed: 13, rad: 30, minGap: 1200, make: (p) => ({ opts: { type: ["neem", "babool", "mango", "palm"][p.seed % 4] } }) });
+S("bush", 40, [-9000, -8000, 9000, -3400], { seed: 17, rad: 40 });
+S("rock", 20, [-9000, -8000, 9000, -3400], { seed: 19, rad: 60, make: (p) => ({ opts: { type: ["boulder", "slab"][p.seed % 2] } }) });
+S("rock", 45, [-7000, -1600, 7000, 8000], { seed: 11, rad: 60, make: (p) => ({ opts: { type: ["boulder", "slab", "pile"][p.seed % 3] } }) });
+for (const [x, y] of [[-260, 1500], [450, 3300], [-1300, 4700], [500, 5300]]) { const r = makeKit("rock", { type: "boulder", seed: x }); r.place([x, y, T.groundUnder(x, y, 60)], x); scene.add(r.group); }
+scene.add(grassField(T, [-6000, -1700, 6000, 6800], { n: 3000, seed: 5, avoid: [[-12000, -3300, 12000, -1950]] }));
+scene.add(grassField(T, [-6000, -6000, 6000, -3300], { n: 1500, seed: 6 }));
+// rock outcrops along the plateau's scarp (the steep ring), set into the slope
+{ const RR = (i) => ((Math.sin(i * 91.7) * 43758.5) % 1 + 1) % 1; for (let i = 0; i < 46; i++) { const a = (i / 46) * Math.PI * 2 + RR(i) * 0.1, rr = HILL.plateau.r * (1.08 + RR(i + 50) * 0.22), x = HILL.c[0] + Math.cos(a) * rr, y = HILL.c[1] + Math.sin(a) * rr;
+  if (nearTrail(x, y)) continue; const r = makeKit("rock", { type: i % 3 ? "boulder" : "slab", seed: 100 + i, sink: 0.35 }); r.place([x, y, T.heightAt(x, y)], RR(i + 9) * 360); r.group.scale.setScalar(1.6 + RR(i + 3) * 2.4); scene.add(r.group); } }
+// QA: no kit floats, none sunk past its own allowance
+let bad = 0; for (const k of scat) { if (!k.group.visible) continue; const p = k.group.position; const lo = T.groundUnder(p.x, p.y, 20), hi = Math.max(...[0, 1, 2, 3].map((i) => T.heightAt(p.x + 40 * Math.cos(i * 1.57), p.y + 40 * Math.sin(i * 1.57))));
+  if (p.z > lo + 1 || p.z < hi - 120) { bad++; console.log("QA ground", k.kind, p.x | 0, p.y | 0, "z", p.z | 0, "ground", lo | 0, hi | 0); } }
+{ const pts = []; for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI * 2; for (const [rx, ry] of [[2600 + 360, 2100 + 360]]) pts.push(T.heightAt(fc[0] + Math.cos(a) * rx, fc[1] + Math.sin(a) * ry)); }
+  console.log("QA fort base", fz | 0, "ground under outline", Math.min(...pts) | 0, "..", Math.max(...pts) | 0, "skirt reaches", (fz - 1200) | 0, Math.min(...pts) >= fz - 1200 ? "OK" : "GAP"); }
+console.log("QA scattered", scat.length, "bad", bad);
+// shots
+const cam = new THREE.PerspectiveCamera(35, CFG.W / CFG.H, 20, 400000); cam.up.set(0, 0, 1);
+const SH = { far: { p: [5200, -5200, 900], t: [0, 8000, 2400], fov: 40 }, trail: { p: [-600, -800, 260], t: [-1400, 4000, 1400], fov: 45 },
+  gate: { p: [1300, 4700, 0], t: [0, 6900, 3000], fov: 48, gh: true }, side: { p: [-9800, 7200, 1500], t: [0, 9000, 2700], fov: 34 }, road: { p: [-3000, -3300, 160], t: [2500, -2400, 180], fov: 40 } };
+const shots = (q.get("shots") || "far,trail,gate,side,road").split(","); const tw = 640, th = 360; const sheet = document.getElementById("sheet"); sheet.width = tw * Math.min(3, shots.length); sheet.height = th * Math.ceil(shots.length / 3); const sx = sheet.getContext("2d");
+shots.forEach((n, i) => { const s = SH[n]; const p = [...s.p]; if (s.gh) p[2] = T.heightAt(p[0], p[1]) + 170; cam.position.set(...p); cam.lookAt(...s.t); cam.fov = s.fov; cam.aspect = CFG.W / CFG.H; cam.updateProjectionMatrix();
+  env.fitShadow(s.t, 5000); draw(scene, cam, { ink: true }); sx.drawImage(document.getElementById("c"), 0, 0, CFG.W, CFG.H, (i % 3) * tw, Math.floor(i / 3) * th, tw, th);
+  sx.fillStyle = "rgba(0,0,0,.5)"; sx.fillRect((i % 3) * tw, Math.floor(i / 3) * th, 120, 24); sx.fillStyle = "#fff"; sx.font = `600 16px ${FONT}`; sx.fillText(n, (i % 3) * tw + 8, Math.floor(i / 3) * th + 17); });
+window.done = true;
+</script></body></html>
