@@ -137,7 +137,7 @@ OBJ.def("desk", { size: [120, 60, 76], split: true, label: "office / clinic desk
     { name: "drawers", box: [38, 54, 68], at: [38, 0, 4], cols: { front: MAT.wood, back: MAT.wood, left: MAT.wood, right: MAT.wood, top: MAT.wood }, tex: { back: (x, w, h) => { x.fillStyle = MAT.wood; x.fillRect(0, 0, w, h); x.fillStyle = shade(MAT.wood, -0.18); for (let i = 1; i < 3; i++) x.fillRect(4, (i * h) / 3 - 1, w - 8, 2); x.fillStyle = MAT.brass; for (let i = 0; i < 3; i++) x.fillRect(w / 2 - 10, (i + 0.5) * h / 3 - 2, 20, 4); } } },
     { name: "legL", box: [4, 54, 72], at: [-56, 0, 0], col: MAT.wood },
   ],
-  anchors: { top: { at: [0, 0, 76], surface: [-58, -28, 58, 28] }, worker: { at: [-10, -62, 0], dir: [0, 1, 0] }, visitor: { at: [0, 62, 0], dir: [0, -1, 0] }, phoneSpot: { at: [-30, -6, 76] } } });
+  anchors: { top: { at: [0, 0, 76], surface: [-58, -28, 58, 28] }, worker: { at: [-10, -62, 0], dir: [0, 1, 0] }, visitor: { at: [0, 100, 0], dir: [0, -1, 0] }, phoneSpot: { at: [22, -14, 76] }, penSpot: { at: [-8, -12, 76] }, registerSpot: { at: [-28, -4, 76] } } });
 OBJ.def("table", { size: [90, 60, 75], split: true, parts: [{ name: "top", box: [90, 60, 4], at: [0, 0, 71], col: MAT.wood }, ...[[-41, -26], [41, -26], [-41, 26], [41, 26]].map(([x, y], i) => ({ name: "leg" + i, box: [5, 5, 71], at: [x, y, 0], col: MAT.woodDark }))],
   anchors: { top: { at: [0, 0, 75], surface: [-43, -28, 43, 28] } } });
 // charpai / cot (rope bed), 45 cm high

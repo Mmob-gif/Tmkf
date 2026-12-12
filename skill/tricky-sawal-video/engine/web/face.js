@@ -131,10 +131,12 @@ function mouthDraw(shape, w, open = 0, lip = "#8a3b2e") {
 
 // ---------- hair styles: built on the head sphere (caps), plus strands / locks / buns that hang with gravity
 const NAPE = [[0, -0.97, -0.25], 62]; // the back of the head down to the nape
+const TEMPLE_M = [[[0.7, 0.05, 0.71], 34], [[-0.7, 0.05, 0.71], 34]]; // men: hair comes down at the temples (no bowl edge)
+const FRAME_F = [[[0.62, 0.3, 0.73], 36], [[-0.62, 0.3, 0.73], 36], [[0.28, 0.52, 0.81], 27]]; // women: hair frames the face, side-swept fringe
 const HAIRCAP = { // list of caps [axis in head space, cap angle deg]: their union is the hair on the skull
-  short: [[[0, -0.3, 0.95], 79], NAPE], side: [[[0.1, -0.3, 0.95], 80], NAPE], crew: [[[0, -0.35, 0.94], 74], NAPE], spiky: [[[0, -0.3, 0.95], 78], NAPE], curly: [[[0, -0.28, 0.96], 82], NAPE],
-  wavy: [[[0, -0.3, 0.95], 82], NAPE], long: [[[0, -0.3, 0.95], 84], NAPE], bob: [[[0, -0.28, 0.96], 86], NAPE], ponytail: [[[0, -0.32, 0.95], 82], NAPE], bun: [[[0, -0.32, 0.95], 82], NAPE],
-  braid: [[[0, -0.32, 0.95], 82], NAPE], jata: [[[0, -0.28, 0.96], 84], NAPE], baldside: [[[0, -0.92, -0.38], 72]], bald: null,
+  short: [[[0, -0.3, 0.95], 79], NAPE, ...TEMPLE_M], side: [[[0.1, -0.3, 0.95], 80], NAPE, ...TEMPLE_M, [[0.35, 0.45, 0.82], 24]], crew: [[[0, -0.35, 0.94], 74], NAPE, ...TEMPLE_M], spiky: [[[0, -0.3, 0.95], 78], NAPE, ...TEMPLE_M], curly: [[[0, -0.28, 0.96], 82], NAPE, ...TEMPLE_M],
+  wavy: [[[0, -0.3, 0.95], 82], NAPE, ...FRAME_F], long: [[[0, -0.3, 0.95], 84], NAPE, ...FRAME_F], bob: [[[0, -0.28, 0.96], 86], NAPE, ...FRAME_F], ponytail: [[[0, -0.32, 0.95], 82], NAPE, ...FRAME_F], bun: [[[0, -0.32, 0.95], 82], NAPE, ...FRAME_F],
+  braid: [[[0, -0.32, 0.95], 82], NAPE, ...FRAME_F], jata: [[[0, -0.28, 0.96], 84], NAPE, ...TEMPLE_M], baldside: [[[0, -0.92, -0.38], 72]], bald: null,
 };
 function headParts(C, S, f) {
   const { J, F, P } = S, M = C.M, r = M.r, Fh = F.head, parts = [], hp = C.hair, hc = hp.col, face = Object.assign({}, P.face);

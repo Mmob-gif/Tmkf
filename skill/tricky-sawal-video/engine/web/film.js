@@ -26,7 +26,9 @@ function layer(ctx, s, cam, fn, f, t, blur) {
 }
 
 function drawShot(s, f) {
-  const t = f - s.a, cam = camAt(s, t);
+  const t = f - s.a;
+  if (s.render) { WIND.s = s.wind || 0; s.render(f); g.setTransform(1, 0, 0, 1, 0, 0); if (s.ui) s.ui(f, t); if (UI_ALWAYS) UI_ALWAYS(f); return; } // SHOT3 (3D world through a real camera)
+  const cam = camAt(s, t);
   WIND.s = s.wind || 0; WIND.dir = s.windDir || 1; // wind only in shots that ask for it
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = s.clear || "#000"; g.fillRect(0, 0, W, H);
   if (s.bg) layer(g, s, cam, s.bg, f, t, s.dof || 0);

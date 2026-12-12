@@ -147,13 +147,18 @@ function orderPair(a, b) {
   return da < db ? 1 : -1;
 }
 function sortItems(items) {
+  // layers are drawn in order (ground -3, road / floor -2, shadows -1, everything else 0, overlays 1+); inside a layer: hull order
+  const layers = {}; for (const it of items) (layers[it.layer ?? 0] = layers[it.layer ?? 0] || []).push(it);
+  const out = []; for (const k of Object.keys(layers).map(Number).sort((a, b) => a - b)) for (const it of sortLayer(layers[k])) out.push(it);
+  return out;
+}
+function sortLayer(items) {
   const n = items.length; items.forEach((it, i) => { it._i = i; it._bb = it.screen || hullBox(it.hull); it._d = it.sortD ?? CAM.depth(it.hull.c); });
   const after = items.map(() => []), indeg = new Array(n).fill(0), byName = {};
   items.forEach((it) => { if (it.name) byName[it.name] = it; });
   const edge = (from, to) => { after[from].push(to); indeg[to]++; }; // from is drawn before to
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const A = items[i], B = items[j];
-    if (A.layer !== B.layer) continue; // layers are drawn in order anyway
     if (A.after === B.name) { edge(j, i); continue; } if (B.after === A.name) { edge(i, j); continue; }
     const a = A._bb, b = B._bb; if (a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1]) continue;
     const o = orderPair(A, B); if (o > 0) edge(j, i); else edge(i, j);
@@ -161,8 +166,9 @@ function sortItems(items) {
   const out = [], done = new Array(n).fill(false);
   for (let k = 0; k < n; k++) {
     let pick = -1;
-    for (let i = 0; i < n; i++) if (!done[i] && indeg[i] === 0 && (pick < 0 || (items[i].layer ?? 0) < (items[pick].layer ?? 0) || ((items[i].layer ?? 0) === (items[pick].layer ?? 0) && items[i]._d > items[pick]._d))) pick = i;
-    if (pick < 0) { for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || items[i]._d > items[pick]._d)) pick = i; } // cycle: farthest first
+    for (let i = 0; i < n; i++) if (!done[i] && indeg[i] <= 0 && (pick < 0 || items[i]._d > items[pick]._d)) pick = i;
+    if (pick < 0) { // a cycle (intersecting hulls): break it at the item with the fewest unmet "behind" edges, the farthest first
+      for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || indeg[i] < indeg[pick] || (indeg[i] === indeg[pick] && items[i]._d > items[pick]._d))) pick = i; }
     done[pick] = true; out.push(items[pick]); for (const j of after[pick]) indeg[j]--;
   }
   return out;
