@@ -141,14 +141,18 @@ function carLike(K, o, P) {
     for (const p of st.places || [{ id: st.id, x: st.at[0] }]) K.seat({ id: p.id, at: [p.x, st.at[1] - st.d * 0.08, st.at[2]], yaw: 0, h: st.at[2], floor: z0 + 3, door: p.door || st.door, driver: p.id === "driver" }); }
   // FRONT: lamps, grille, plate, bumper lip, wipers, indicators   REAR: tail lamps, plate, bumper lip
   const yF = P.yF, yR = P.yR;
-  for (const s of [-1, 1]) { K.m(box((P.headW || 32) + 4, 10, 16, { r: 4 }), "#2a2c30", { at: [s * (hw - 26), yF - 6.5, P.headZ], yaw: s * -6 }); lamp(K, "head", box(P.headW || 32, 10, 12, { r: 4 }), "#fffbe2", "#cfe3ee", { at: [s * (hw - 26), yF - 4.6, P.headZ], yaw: s * -6 });
-    K.m(box(9, 6, 5, { r: 1.5 }), "#f0a531", { at: [s * (hw - 7), yF - 9, P.headZ - 3] });
-    lamp(K, "tail", box(10, 6, P.tailH || 22, { r: 3 }), "#ff4a3a", "#a3201b", { at: [s * (hw - 9), yR + 2, P.tailZ] }); }
-  K.m(box(P.grilleW || 62, 3, P.grilleH || 13, { r: 3 }), "#1b1c1f", { at: [0, yF + 0.2, P.grilleZ] }); K.m(box(W * 0.55, 3, 8, { r: 2 }), "#1b1c1f", { at: [0, yF - 1, P.sill + 14] });
-  const plate = o.plate || "MH 12 AB 4321";
-  K.m(box(54, 1.6, 13.5, { r: 0.6 }), "#222", { at: [0, yF + 0.6, P.plateZ] }); K.m(faceGeo(rectPts(-26, -6, 26, 6), "front"), toon("#ffffff", { map: plateTex(plate) }), { at: [0, yF + 1.5, P.plateZ] });
-  K.m(box(54, 1.6, 13.5, { r: 0.6 }), "#222", { at: [0, yR - 0.6, P.plateZ + 6] }); K.m(faceGeo(rectPts(-26, -6, 26, 6), "back"), toon("#ffffff", { map: plateTex(plate) }), { at: [0, yR - 1.5, P.plateZ + 6] });
-  K.m(box(W - 20, 5, 7, { r: 2.5 }), "#232427", { at: [0, yR + 1, P.sill + 10] });
+  // the real front / rear skin at a height (the side profile, plus the slab bevel), so lamps and plates sit ON the skin
+  const span = (z) => { let lo = 1e9, hi = -1e9; for (let i = 0; i < lower.length; i++) { const a = lower[i], b = lower[(i + 1) % lower.length]; if ((a[1] - z) * (b[1] - z) > 0 || a[1] === b[1]) { if (a[1] === z) { lo = Math.min(lo, a[0]); hi = Math.max(hi, a[0]); } continue; } const t = (z - a[1]) / (b[1] - a[1]), y = a[0] + (b[0] - a[0]) * t; lo = Math.min(lo, y); hi = Math.max(hi, y); } return [lo - 2, hi + 2]; };
+  const fAt = (z) => Math.max(span(z)[1], span(z - 5)[1], span(z + 5)[1]), rAt = (z) => Math.min(span(z)[0], span(z - 5)[0], span(z + 5)[0]);
+  for (const s of [-1, 1]) { const fy = fAt(P.headZ), ry = rAt(P.tailZ);
+    K.m(box((P.headW || 32) + 5, 8, 17, { r: 4 }), "#2a2c30", { at: [s * (hw - 26), fy - 2.5, P.headZ] }); lamp(K, "head", box(P.headW || 32, 6, 12.5, { r: 4 }), "#fffbe2", "#e9f2f6", { at: [s * (hw - 26), fy + 0.2, P.headZ] });
+    K.m(box(11, 6, 5.5, { r: 1.5 }), "#f0a531", { at: [s * (hw - 8), fAt(P.headZ - 12) - 1.5, P.headZ - 12] });
+    K.m(box(13, 6, (P.tailH || 22) + 3, { r: 3 }), "#2a2c30", { at: [s * (hw - 10), ry + 1.6, P.tailZ] }); lamp(K, "tail", box(10, 5, P.tailH || 22, { r: 3 }), "#ff4a3a", "#b02a20", { at: [s * (hw - 10), ry - 0.6, P.tailZ] }); }
+  K.m(box(P.grilleW || 62, 3, P.grilleH || 13, { r: 3 }), "#1b1c1f", { at: [0, fAt(P.grilleZ) - 0.6, P.grilleZ] }); K.m(box(W * 0.55, 3, 8, { r: 2 }), "#1b1c1f", { at: [0, fAt(P.sill + 14) - 0.8, P.sill + 14] });
+  const plate = o.plate || "MH 12 AB 4321", pzR = P.plateZR ?? P.plateZ + 6, pf = fAt(P.plateZ), pr = rAt(pzR);
+  K.m(box(56, 2, 15, { r: 0.6 }), "#222", { at: [0, pf + 0.4, P.plateZ] }); K.m(faceGeo(rectPts(-26.5, -6.5, 26.5, 6.5), "front"), toon("#ffffff", { map: plateTex(plate) }), { at: [0, pf + 1.6, P.plateZ] });
+  K.m(box(56, 2, 15, { r: 0.6 }), "#222", { at: [0, pr - 0.4, pzR] }); K.m(faceGeo(rectPts(-26.5, -6.5, 26.5, 6.5), "back"), toon("#ffffff", { map: plateTex(plate) }), { at: [0, pr - 1.6, pzR] });
+  K.m(box(W - 20, 5, 7, { r: 2.5 }), "#232427", { at: [0, rAt(P.sill + 10) - 1, P.sill + 10] });
   for (const s of [-1, 1]) K.m(tube([[s * 6, P.wsY0 + 2, belt + 1.5], [s * (gx - 20), P.wsY0 + 3, belt + 1.5]], 0.7, { rseg: 4 }), trim);
   // WHEELS
   const tr = P.track / 2;

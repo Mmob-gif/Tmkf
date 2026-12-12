@@ -4,7 +4,7 @@
 // turn, caps come off, water flows on a real ballistic arc and lands, handles pump, shutters roll, switches click.
 import * as THREE from "three";
 import { KIT, rotPivot } from "./kit.js";
-import { G, mesh, box, cyl, sphere, tube, lathe, extrude, roundRectPts, rectPts, archPts, merge, torus, ellipsoid } from "../core/geo.js";
+import { G, mesh, box, cyl, sphere, tube, lathe, extrude, roundRectPts, rectPts, archPts, merge, torus, ellipsoid, displace } from "../core/geo.js";
 import { toon, unlit, canvasTex, FONT, MAT, shade } from "../core/mat.js";
 import { V, D2R, clamp, lerp, rng } from "../core/util.js";
 
@@ -183,8 +183,11 @@ const ROAD = { NH: "#f2c230", SH: "#2f8f4e", MDR: "#2c63b0", ODR: "#222222", vil
 KIT.def("milestone", { label: "kilometre stone (milestone)", size: [46, 22, 66], place: "ground",
   build(K, o) { const W = o.w || 45, Hs = o.h || 66, T = o.t || 18, bury = 15, r = W / 2, ySp = Hs - r, band = o.band ?? 12, col = ROAD[o.road || "NH"] || o.road;
     const pts = archPts(-r, r, -bury, ySp, 18), white = o.stone || "#f1eee6";
-    K.m(extrude(pts, T, { plane: "xz" }), white);
-    K.m(extrude(archPts(-r - 0.2, r + 0.2, ySp - band, ySp, 18), T + 0.4, { plane: "xz" }), col);
+    // one solid stone in two painted pieces that meet at the paint line (no shell inside a shell): a white body and the coloured dome,
+    // both with rounded cast-concrete edges; the lettering is painted flush on the faces (polygon offset, no gap to see into)
+    const bev = 1.2;
+    K.m(extrude(rectPts(-r, -bury, r, ySp - band), T, { plane: "xz", bevel: bev, bevelSeg: 2 }), white, { name: "stone" });
+    K.m(extrude(archPts(-r, r, ySp - band, ySp, 18), T, { plane: "xz", bevel: bev, bevelSeg: 2 }), col, { name: "dome" });
     const fg = (o.road || "NH") === "NH" || (o.road === "village") ? "#111" : "#fff";
     const paint = (side, txt) => canvasTex(256, Math.round(256 * (Hs + bury) / W), (x, w, h) => { const m = cmap(-r, -bury, r, Hs, w, h);
       x.fillStyle = white; x.fillRect(0, 0, w, h); x.fillStyle = col; x.fillRect(0, 0, w, m.y(ySp - band)); x.fillStyle = "rgba(0,0,0,0.12)"; x.fillRect(0, m.y(2), w, h); // soil stain at the foot
@@ -193,11 +196,11 @@ KIT.def("milestone", { label: "kilometre stone (milestone)", size: [46, 22, 66],
       x.fillText(txt.place, w / 2, m.y(ySp - band - 6.2)); x.font = `800 ${Math.round(w * 0.22)}px ${FONT}`; x.fillText(String(txt.km), w / 2, m.y(ySp - band - 16.4));
       x.font = `800 ${Math.round(w * 0.1)}px ${FONT}`; x.fillText(txt.unit || "कि.मी.", w / 2, m.y(7)); });
     const fr = o.front || { top: o.top || "NH 48", place: o.place || "जयपुर", km: o.km ?? 24 }, bk = o.back || { top: fr.top, place: o.backPlace || "दिल्ली", km: o.backKm ?? 248 };
-    K.m(faceGeo(pts, "front"), toon("#ffffff", { map: paint("front", fr) }), { at: [0, T / 2 + 0.25, 0] });
-    K.m(faceGeo(pts, "back"), toon("#ffffff", { map: paint("back", bk) }), { at: [0, -T / 2 - 0.25, 0] });
+    K.m(faceGeo(pts, "front"), toon("#ffffff", { map: paint("front", fr), polyOffset: 2 }), { at: [0, T / 2 + bev + 0.02, 0] });
+    K.m(faceGeo(pts, "back"), toon("#ffffff", { map: paint("back", bk), polyOffset: 2 }), { at: [0, -T / 2 - bev - 0.02, 0] });
     K.m(ellipsoid(W * 0.72, T * 1.3, 4.5, { seg: 20 }), o.soil || MAT.dirt, { at: [0, 0, -3] }); // packed earth round the foot
     K.anchor("top", { at: [0, 0, Hs] }); K.anchor("sitOn", { at: [0, 0, Hs - 6] });
-    K.box([0, 0, (Hs - 0) / 2], [r, T / 2, Hs / 2]); } });
+    K.box([0, 0, (Hs - 0) / 2], [r + bev, T / 2 + bev, Hs / 2]); } });
 
 // ---------------------------------------------------------------- TAPS
 function tapHead(K, parent, at, o = {}) { // a brass bib-cock: body, spout pointing down, T handle on a turning spindle
@@ -377,11 +380,23 @@ KIT.def("lpg", { label: "LPG cylinder (14.2 kg)", size: [32, 32, 66], place: "fl
   apply(K, st) { K.inst.parts.regulator.visible = st.regulator === "on"; } });
 KIT.def("dustbin", { label: "dustbin with lid", size: [48, 48, 76], place: "floor", states: { open: 0 },
   build(K, o) { const col = o.col || "#2f8a43";
-    K.m(lathe([[0.01, 0.5], [16.6, 0.5], [17.4, 2], [22, 68], [23, 70], [22.6, 71.2]], 32), col);
-    K.m(lathe([[21.4, 70.6], [20.8, 66], [16.4, 6], [0.01, 5.6]], 32), shade(col, -0.45)); // the inside wall and floor (dark)
+    // a real moulded bin: outer wall, rolled rim, a 1.2 cm wall down to an inside floor; a black liner bag folded over the rim and
+    // rubbish inside (o.fill 0..1: how full; o.empty: no liner, no rubbish)
+    K.m(lathe([[0.01, 0.5], [16.6, 0.5], [17.4, 2], [22, 68], [23, 70], [22.8, 71.4], [21.8, 71.6], [21, 70.4]], 32), toon(col, { side: "double" }));
+    K.m(lathe([[21, 70.4], [20.6, 66], [16.3, 7], [15.4, 6], [0.01, 6]], 32), toon(shade(col, -0.4), { side: "double" }), { name: "inside" });
+    if (!o.empty) { const bag = "#1d1e21", fill = o.fill ?? 0.8, zf = 8 + fill * 56, rf = 16.3 + (20.6 - 16.3) * ((zf - 7) / 59);
+      K.m(lathe([[20.6, 64], [20.8, 69.6], [21.6, 71.8], [23.3, 71.4], [23.6, 66.5], [23.2, 63.8]], 32), toon(bag, { side: "double" }), { name: "liner" });
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; K.m(box(4, 0.7, 6.5 + (i % 3) * 1.5, { r: 0.3 }), bag, { at: [Math.cos(a) * 23.4, Math.sin(a) * 23.4, 63.5 - (i % 3)], yaw: 90 - a / D2R }); }
+      K.m(lathe([[rf - 0.2, zf - 2], [rf, zf], [rf * 0.6, zf + 2.4], [0.01, zf + 1.4]], 24), toon(bag), { name: "rubbish" });
+      const rnd = (i) => Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1, junk = ["#f2efe6", "#d9c38a", "#c23b2a", "#e9e4d4", "#3d6fb0", "#f0a531", "#8a9a5b"];
+      for (let i = 0; i < 9; i++) { const a = rnd(i) * Math.PI * 2, d = rnd(i + 20) * (rf - 6), sz = 3 + rnd(i + 40) * 3.4;
+        K.m(displace(new THREE.IcosahedronGeometry(sz, 1), sz * 0.35, 0.4, i + 1), junk[i % junk.length], { at: [Math.cos(a) * d, Math.sin(a) * d, zf + 1.6 + sz * 0.4] }); }
+      K.m(box(10, 1, 14, { r: 0.4 }), "#e6e1d2", { at: [4, -6, zf + 5], yaw: 30, pitch: 30, roll: 12 }); // a folded newspaper sticking up
+      K.m(cyl(3.3, 3.3, 12, { seg: 14 }), "#3f8ec9", { at: [-6, 5, zf + 3], roll: 80, yaw: 20 }); } // a plastic bottle
     const lab = canvasTex(256, 96, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); x.fillStyle = "#fff"; x.font = `800 46px ${FONT}`; x.textAlign = "center"; x.fillText(o.text || "USE ME", w / 2, 64); });
     K.m(lathe([[20.05, 38], [20.9, 50]], 32, { phi0: Math.PI - 0.7, phiL: 1.4 }), toon("#ffffff", { map: lab }));
-    const lid = K.pivot("lid", [0, -23.6, 71], "x"); K.m(lathe([[23.6, -1.4], [23.8, 0], [22.8, 1.2], [12, 3.2], [0.01, 3.6]], 32), shade(col, -0.1), { at: [0, 23.6, 0], parent: lid });
+    const lid = K.pivot("lid", [0, -23.6, 71], "x"); K.m(lathe([[23.6, -1.4], [23.8, 0], [22.8, 1.2], [12, 3.2], [0.01, 3.6]], 32), toon(shade(col, -0.1), { side: "double" }), { at: [0, 23.6, 0], parent: lid }); K.m(lathe([[22.4, -1.2], [21.6, 0.4], [0.01, 1.6]], 32), toon(shade(col, -0.35), { side: "double" }), { at: [0, 23.6, 0], parent: lid });
+    for (const s of [-1, 1]) K.m(cyl(1.3, 1.3, 7, { seg: 10 }), shade(col, -0.3), { at: [s * 6, -0.4, 0], roll: 90, parent: lid }); // hinge knuckles
     K.m(box(8, 2.2, 1.6, { r: 0.6 }), shade(col, -0.35), { at: [0, 46.4, 0.4], parent: lid }); K.m(box(12, 3, 2.4, { r: 1 }), shade(col, -0.3), { at: [0, 23.6, 4.4], parent: lid });
     K.grip("lid", { pivot: "lid", at: [0, 47.6, 1.4], into: [0, -1, 0], thumb: [1, 0, 0], prim: { type: "box", c: [0, 46.4, 0.4], size: [8, 2.2, 1.6] }, style: "pinch" });
     K.anchor("mouth", { at: [0, 0, 72] }); K.cyl([0, 0, 36], 22.5, 36); },

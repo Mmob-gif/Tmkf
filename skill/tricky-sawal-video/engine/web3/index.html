@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css"></head><body style="margin:0;background:#111">
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<script type="module">
+// the film page: loads a story module (?story=stories/baba_v3.js), which builds its worlds and shots and calls FILM().
+// render3.mjs drives it: frames (window.renderFrame), qa (window.runQA), cues (window.exportCues).
+const q = new URLSearchParams(location.search);
+for (const w of [500, 600, 800]) await document.fonts.load(`${w} 40px 'Baloo 2'`, "क्लिनिक गोदाम abc");
+try { await import("./" + (q.get("story") || "story.js")); } catch (e) { window.failed = String(e && e.stack || e); console.error(window.failed); }
+// ?sheet=0,120,240 : a contact sheet of those frames (render3 page mode), labelled with the frame and the shot
+if (q.get("sheet") && !window.failed) { const { shotAt } = await import("./world/cam.js"); const fr = q.get("sheet").split(",").map(Number), tw = Number(q.get("tw") || 480), th = Math.round(tw * 9 / 16), cols = Math.min(Number(q.get("cols") || 4), fr.length);
+  const c = document.createElement("canvas"); c.id = "sheet"; c.width = tw * cols; c.height = th * Math.ceil(fr.length / cols); document.body.appendChild(c); const x = c.getContext("2d"); const img = new Image();
+  for (let i = 0; i < fr.length; i++) { const url = window.renderFrame(fr[i]); await new Promise((r) => { img.onload = r; img.src = url; }); const X = (i % cols) * tw, Y = Math.floor(i / cols) * th; x.drawImage(img, X, Y, tw, th);
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(X, Y, tw, 20); x.fillStyle = "#fff"; x.font = "600 14px 'Baloo 2', sans-serif"; x.fillText("f" + fr[i] + "  " + (shotAt(fr[i])?.name || ""), X + 6, Y + 15); } }
+window.done = true;
+</script></body></html>

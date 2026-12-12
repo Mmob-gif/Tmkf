@@ -2,7 +2,7 @@
 // a full interior, every seat registered with how to get to it, wheels that roll and steer, lamps that switch).
 import * as THREE from "three";
 import { KIT, rotPivot } from "./kit.js";
-import { G, box, cyl, sphere, tube, lathe, extrude, roundRectPts, rectPts, torus, ellipsoid } from "../core/geo.js";
+import { G, box, cyl, sphere, tube, lathe, extrude, roundRectPts, rectPts, torus, ellipsoid, loft } from "../core/geo.js";
 import { toon, unlit, glass, canvasTex, FONT, MAT, shade } from "../core/mat.js";
 import { D2R, clamp, lerp } from "../core/util.js";
 import { faceGeo } from "./equipment.js";
@@ -78,46 +78,94 @@ KIT.def("bus", { label: "bus (state transport, 2+2, 41 seats)", size: [250, 1100
   apply: vehApply });
 const L = (a, b) => a - b;
 
-// ---------------------------------------------------------------- AUTO-RICKSHAW (three-wheeler: CNG green-yellow by default)
-KIT.def("auto", { label: "auto-rickshaw (3 passengers)", size: [134, 262, 182], place: "floor", states: { roll: 0, steer: 0, lights: false, brake: false },
-  uses: ["no doors: passengers step in from the left (anchor outL), the driver from the right (outDriver)", "seats driver, p1 p2 p3 (rear bench)", "steer turns the handlebar and the front wheel"],
-  build(K, o) { const I = vinit(K), col = o.col || "#2e8a3e", hood = o.hood || "#f2c230", trim = "#1d1d20", gl = glass(MAT.glassTint, { opacity: 0.28 });
-    // floor, side skirts, rear body (engine), rear mudguards
-    K.m(box(116, 150, 5, { r: 1 }), "#4a4c50", { at: [0, -20, 36] });
-    const rear = [[-80, 36], [-80, 102], [-108, 104], [-125, 94], [-131, 62], [-125, 40], [-102, 34]];
-    K.m(slab(rear, 122, 3), col); K.m(box(122, 2, 6), hood, { at: [0, -79, 100] });
-    for (const s of [-1, 1]) { K.m(box(4, 56, 26, { r: 1 }), col, { at: [s * 59, -54, 50] }); K.m(halfShell(26, 16), toon(trim, { side: "double" }), { at: [s * 58, -78, 21] }); }
-    for (const s of [-1, 1]) lamp(K, "tail", box(12, 3, 9, { r: 2 }), "#ff4a3a", "#a3201b", { at: [s * 44, -129.5, 80] });
-    const plate = o.plate || "DL 1R 2468"; K.m(faceGeo(rectPts(-24, -6, 24, 6), "back"), toon("#ffffff", { map: plateTex(plate, { bg: "#f2c230" }) }), { at: [0, -131.6, 60] });
-    // front cowl (green below, yellow top) with headlamp, windscreen, dashboard
-    const cowl = [[56, 50], [56, 128], [74, 132], [96, 126], [112, 108], [118, 84], [116, 56], [106, 48]];
-    K.m(slab(clipPoly(cowl, 1, -999, 104), 92, 3), col); K.m(slab(clipPoly(cowl, 1, 104, 999), 92, 3), hood);
-    K.m(cyl(9, 9, 5, { seg: 20 }), "#c9ced3", { at: [0, 118, 94], pitch: 90 }); lamp(K, "head", cyl(7, 7, 2, { seg: 20 }).rotateX(Math.PI / 2), "#fffbe2", "#cfe3ee", { at: [0, 121, 94] });
-    for (const s of [-1, 1]) K.m(box(6, 4, 5, { r: 1 }), "#f0a531", { at: [s * 36, 112, 112] });
-    for (const s of [-1, 1]) { const a = [0, 74, 133], b = [s * 46, 72, 132], c = [s * 48, 64, 168], d = [0, 64, 168]; K.m(quad(a, b, c, d), gl); K.m(polyTube([a, b, c, d], 1.3, true), trim); }
-    K.m(box(70, 8, 18, { r: 3 }), "#2b2c30", { at: [0, 54, 112] }); K.m(cyl(5, 5, 2, { seg: 16 }), unlit("#e8f2f6"), { at: [0, 50, 116], pitch: 90 });
-    // steering: handlebar + fork + front wheel on one pivot
-    const hb = K.pivot("handlebar", [0, 66, 0], "z");
-    for (const s of [-1, 1]) K.m(tube([[s * 6, 0, 70], [s * 6, 26, 22]], 2, { rseg: 8 }), trim, { parent: hb });
-    K.m(halfShell(26, 15), toon(col, { side: "double" }), { at: [0, 26, 21], parent: hb });
-    wheel(K, "wheelF", [0, 26, 21], 21, 10, { parent: hb, nuts: 4 });
-    K.m(tube([[-34, -14, 114], [-14, -9, 112], [14, -9, 112], [34, -14, 114]], 1.2, { rseg: 6 }), "#2a2b2e", { parent: hb });
-    for (const s of [-1, 1]) K.m(cyl(1.9, 1.9, 12, { seg: 10 }), "#111", { at: [s * 30, -13, 113.6], roll: 90, parent: hb });
-    K.grip("barR", { pivot: "handlebar", at: [30, -13, 116], into: [0, 0, -1], thumb: [-1, 0, 0], prim: { type: "cyl", c: [30, -13, 113.6], axis: [1, 0, 0], r: 1.9, h: 12 }, style: "power" });
-    K.grip("barL", { pivot: "handlebar", at: [-30, -13, 116], into: [0, 0, -1], thumb: [1, 0, 0], prim: { type: "cyl", c: [-30, -13, 113.6], axis: [1, 0, 0], r: 1.9, h: 12 }, style: "power" });
-    // seats: driver saddle in the middle, passenger bench for three
-    seatMesh(K, [0, 26, 74], 44, 36, { recline: 8, head: false, backH: 26, col: "#1f1f22", base: 30 }); K.seat({ id: "driver", at: [0, 24, 74], yaw: 0, h: 74, floor: 39, driver: true, out: "outDriver" });
-    seatMesh(K, [0, -56, 72], 114, 44, { recline: 14, head: false, backH: 44, col: "#2b2b2e", base: 0 });
+// ---------------------------------------------------------------- AUTO-RICKSHAW (Bajaj RE style three-wheeler: CNG green body, yellow canvas hood)
+// Real layout (Bajaj RE: ~263 cm long, 130 wide, 170 high, 200 wheelbase): a NARROW tapered sheet-metal nose over ONE front wheel
+// (leading-link fork + front mudguard under the nose), headlamp on the nose face, tall near-upright windscreen with a wiper,
+// handlebar steering (twist-grip throttle / gear) behind a small dash, driver alone in front, a 3-seat bench over the rear axle,
+// the engine in a rounded rear body between the two rear wheels, a canvas hood on a tube frame with roll-up side curtains.
+// a rounded-rect cross-section in the x-z plane at y (hw half width, zb..zt, rt / rb corner radii), as a ring for loft()
+function rrRing(y, hw, zb, zt, rt = 6, rb = 4, n = 4) {
+  const out = [], h = zt - zb; rt = Math.max(0.3, Math.min(rt, hw, h / 2)); rb = Math.max(0.3, Math.min(rb, hw, h / 2));
+  const arc = (cx, cz, r, a0, a1) => { for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; out.push([cx + Math.cos(a) * r, y, cz + Math.sin(a) * r]); } };
+  arc(hw - rb, zb + rb, rb, -Math.PI / 2, 0); arc(hw - rt, zt - rt, rt, 0, Math.PI / 2); arc(-hw + rt, zt - rt, rt, Math.PI / 2, Math.PI); arc(-hw + rb, zb + rb, rb, Math.PI, Math.PI * 1.5);
+  return out;
+}
+const shell = (secs, o = {}) => loft(secs.map((s) => rrRing(...s)), { cap0: o.cap0 !== false, cap1: o.cap1 !== false });
+const autoDecal = (txt, bg, fg) => canvasTex(256, 64, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `800 38px ${FONT}`; x.fillText(txt, w / 2, h * 0.55); });
+KIT.def("auto", { label: "auto-rickshaw (3 passengers)", size: [134, 262, 180], place: "floor", states: { roll: 0, steer: 0, lights: false, brake: false },
+  uses: ["no doors: passengers step in from the left (anchor outL) or right (outR), the driver from the right (outDriver)", "seats driver, p1 p2 p3 (rear bench)", "steer turns the handlebar and the front wheel together"],
+  build(K, o) { const I = vinit(K), col = o.col || "#2e8a3e", hood = o.hood || "#f2c230", trim = "#1d1d20", metal = "#c9ced3", gl = glass(MAT.glassTint, { opacity: 0.26 });
+    const dbl = (c) => toon(c, { side: "double" }), SPLIT = 94;
+    // ---- NOSE (front cowl): narrow beak at the front, widening back to the cabin; green below the crease, yellow above
+    const noseLo = [[129, 16, 60, SPLIT, 2, 8], [128, 22, 54, SPLIT, 2, 9], [124, 30, 48, SPLIT, 2, 9], [114, 38, 46, SPLIT, 2, 8], [98, 45, 46, SPLIT, 2, 8], [80, 51, 44, SPLIT, 2, 7], [62, 55, 41, SPLIT, 2, 6], [50, 55, 40, SPLIT, 2, 6]];
+    const noseHi = [[129, 16, SPLIT, 100, 8, 2], [127.5, 22, SPLIT, 106, 10, 2], [123, 30, SPLIT, 111, 12, 2], [114, 38, SPLIT, 114, 12, 2], [98, 45, SPLIT, 116, 10, 2], [80, 51, SPLIT, 117, 8, 2], [62, 55, SPLIT, 117, 6, 2], [50, 55, SPLIT, 117, 6, 2]];
+    K.m(shell(noseLo), dbl(col), { name: "noseLo" }); K.m(shell(noseHi), dbl(hood), { name: "noseHi" });
+    K.m(tube(noseLo.map((s) => [s[1] + 0.6, s[0], SPLIT]), 0.9, { rseg: 5 }), metal); K.m(tube(noseLo.map((s) => [-s[1] - 0.6, s[0], SPLIT]), 0.9, { rseg: 5 }), metal); // chrome crease strips
+    // nose face: chrome-ringed round headlamp, horn grille, number plate, indicator pods on the shoulders
+    K.m(lathe([[0.01, -3], [9.4, -2], [10.4, 1.4], [9.6, 3]], 24), metal, { at: [0, 128, 84], pitch: 90 });
+    lamp(K, "head", cyl(8.4, 8.4, 1.4, { seg: 24 }).rotateX(Math.PI / 2), "#fffbe2", "#cfe3ee", { at: [0, 131.4, 84] });
+    for (let i = 0; i < 4; i++) K.m(box(18, 1, 1.2, { r: 0.4 }), "#2a2b2e", { at: [0, 129.6, 68 - i * 2.6] });
+    const plateF = o.plate || "DL 1R 2468"; K.m(faceGeo(rectPts(-15, -5, 15, 5), "front"), toon("#ffffff", { map: plateTex(plateF, { bg: "#f2c230" }) }), { at: [0, 129.4, 54] });
+    for (const s of [-1, 1]) { K.m(box(5, 7, 5, { r: 2 }), "#2a2b2e", { at: [s * 31, 118, 108] }); lamp(K, "ind", box(5.4, 3, 4.2, { r: 1.5 }), "#ffb02e", "#f0a531", { at: [s * 31, 122, 108] });
+      K.m(tube([[s * 40, 104, 114], [s * 52, 98, 126], [s * 58, 98, 132]], 0.7, { rseg: 5 }), trim); K.m(ellipsoid(6, 1.6, 4.5, { seg: 14 }), "#202124", { at: [s * 58, 98, 134] }); K.m(ellipsoid(5.2, 0.4, 3.8, { seg: 14 }), unlit("#b8c6cf"), { at: [s * 58, 99.6, 134] }); }
+    // leg shield closing the back of the nose (driver's knees side), dash shelf, speedometer, ignition
+    K.m(box(108, 2, 74, { r: 1 }), "#2b2c30", { at: [0, 50, 79] }); K.m(box(100, 16, 3, { r: 1 }), "#2b2c30", { at: [0, 57, 117.5] });
+    K.m(cyl(5.5, 5.5, 3, { seg: 18 }), "#202124", { at: [-14, 52, 112], pitch: 70 }); K.m(cyl(4.6, 4.6, 0.6, { seg: 18 }), unlit("#e8f2f6"), { at: [-14, 50.6, 112.8], pitch: 70 });
+    // ---- WINDSCREEN: tall, near upright, black rubber frame, centre wiper; the hood frame starts at its top corners
+    const ws = [[-52, 66, 118], [52, 66, 118], [50, 60, 166], [-50, 60, 166]];
+    K.m(quad(ws[0], ws[1], ws[2], ws[3]), gl); K.m(polyTube(ws, 1.5, true), trim, { name: "wsFrame" });
+    K.m(tube([[2, 65.2, 121], [-24, 63.4, 150]], 0.6, { rseg: 5 }), trim); K.m(tube([[2, 65, 121], [2, 63, 126]], 0.9, { rseg: 5 }), trim);
+    // ---- FRONT WHEEL on a leading-link fork under the nose, with its own mudguard; steers with the handlebar
+    const wf = wheel(K, "wheelF", [0, 100, 20], 20, 10, { nuts: 4, steers: true });
+    K.m(new THREE.CylinderGeometry(24, 24, 13, 20, 1, true, -0.75, 2.6).rotateZ(Math.PI / 2), dbl(col), { parent: wf.steer });
+    for (const s of [-1, 1]) { K.m(tube([[s * 8.5, 0, 0], [s * 8.5, -4, 14], [s * 8.5, -6, 30]], 1.9, { rseg: 8 }), trim, { parent: wf.steer }); }
+    K.m(tube([[-8.5, -6, 30], [8.5, -6, 30]], 2.2, { rseg: 8 }), trim, { parent: wf.steer }); K.m(cyl(2.6, 2.6, 22, { seg: 10 }), trim, { at: [0, -6, 38], parent: wf.steer });
+    K.m(tube([[-11, 4, 2], [-11, -4, 22]], 2.4, { rseg: 8 }), "#c23b2a", { parent: wf.steer }); // the red shock absorber spring cover
+    // ---- HANDLEBAR: column out of the dash, wide bar, grips (right = throttle), levers, mirror stem
+    const hb = K.pivot("handlebar", [0, 58, 0], "z");
+    K.m(cyl(2.4, 2.4, 14, { seg: 10 }), trim, { at: [0, 0, 122], pitch: -14, parent: hb }); K.m(box(10, 6, 5, { r: 1.5 }), trim, { at: [0, -2, 128], parent: hb });
+    K.m(tube([[-36, -14, 128], [-16, -6, 129], [16, -6, 129], [36, -14, 128]], 1.2, { rseg: 6 }), "#2a2b2e", { parent: hb });
+    for (const s of [-1, 1]) { K.m(cyl(1.9, 1.9, 12, { seg: 10 }), "#111", { at: [s * 31, -12.5, 128.2], roll: 90, yaw: -s * 18, parent: hb });
+      K.m(tube([[s * 24, -9, 129], [s * 30, -18, 127]], 0.5, { rseg: 4 }), metal, { parent: hb }); }
+    K.grip("barR", { pivot: "handlebar", at: [31, -12.5, 130.6], into: [0, 0, -1], thumb: [-1, 0, 0], prim: { type: "cyl", c: [31, -12.5, 128.2], axis: [1, 0, 0], r: 1.9, h: 12 }, style: "power" });
+    K.grip("barL", { pivot: "handlebar", at: [-31, -12.5, 130.6], into: [0, 0, -1], thumb: [1, 0, 0], prim: { type: "cyl", c: [-31, -12.5, 128.2], axis: [1, 0, 0], r: 1.9, h: 12 }, style: "power" });
+    // ---- FLOOR (driver + passenger area), side sills
+    K.m(box(112, 118, 5, { r: 1 }), "#4a4c50", { at: [0, -5, 36] }); for (let i = 0; i < 9; i++) K.m(box(100, 1.2, 0.8), "#3a3c40", { at: [0, -60 + i * 12, 38.8] });
+    for (const s of [-1, 1]) K.m(box(4, 118, 10, { r: 1.5 }), col, { at: [s * 56, -5, 38] });
+    // ---- DRIVER seat (narrow, own backrest); the backrest panel is the passengers' front grab rail
+    seatMesh(K, [0, 22, 74], 46, 34, { recline: 6, head: false, backH: 24, col: "#1f1f22", base: 30 }); K.seat({ id: "driver", at: [0, 20, 74], yaw: 0, h: 74, floor: 39, driver: true, out: "outDriver" });
+    K.m(box(88, 3, 26, { r: 1.2 }), col, { at: [0, 2, 84] }); K.m(tube([[-46, 2, 98], [-46, 2, 110], [46, 2, 110], [46, 2, 98]], 1.3, { rseg: 6 }), metal);
+    // ---- REAR BENCH over the engine box, for three
+    K.m(box(116, 44, 20, { r: 2 }), col, { at: [0, -58, 52] });
+    seatMesh(K, [0, -56, 72], 112, 42, { recline: 12, head: false, backH: 40, col: "#2b2b2e", base: 0 });
     for (const [id, x] of [["p1", 36], ["p2", 0], ["p3", -36]]) K.seat({ id, at: [x, -58, 72], yaw: 0, h: 72, floor: 39, out: "outL" });
-    // roof frame and the canvas hood
-    for (const s of [-1, 1]) { K.m(tube([[s * 48, 64, 168], [s * 54, 60, 176]], 1.6, { rseg: 6 }), trim); K.m(tube([[s * 61, -28, 52], [s * 61, -28, 176]], 1.6, { rseg: 6 }), "#c9ced3");
-      K.m(tube([[s * 62, -112, 102], [s * 62, -106, 168]], 1.6, { rseg: 6 }), trim); K.m(tube([[s * 61, -28, 150], [s * 62, -100, 150]], 1.2, { rseg: 6 }), "#c9ced3"); }
-    const canvasP = [[70, 166], [62, 177], [-60, 181], [-108, 173], [-128, 151], [-131, 103], [-125, 103], [-122, 148], [-104, 167], [-60, 175], [60, 171], [66, 163]];
-    K.m(slab(canvasP, 132, 1.2), toon(hood, { side: "double" })); K.m(box(134, 6, 4, { r: 1.5 }), trim, { at: [0, 68, 168] });
-    K.m(box(70, 1, 34), gl, { at: [0, -128, 132] });
-    for (const s of [-1, 1]) wheel(K, s > 0 ? "wheelRR" : "wheelRL", [s * 58, -78, 21], 21, 10, { nuts: 4 });
-    K.anchor("outL", { at: [-115, -50, 0], yaw: 90 }); K.anchor("outR", { at: [115, -50, 0], yaw: -90 }); K.anchor("outDriver", { at: [105, 20, 0], yaw: -90 });
-    K.box([0, 86, 90], [46, 32, 42]); K.box([0, -105, 70], [61, 26, 36]); K.box([0, -20, 36], [58, 75, 3]); K.box([0, -30, 174], [66, 100, 4]); },
+    // ---- REAR BODY (engine compartment): rounded, green with a yellow top band; tail lamps, plate, CNG decal, exhaust
+    const rLo = [[-80, 61, 42, 88, 2, 5], [-112, 61, 42, 88, 2, 7], [-124, 59, 45, 88, 2, 10], [-130, 55, 50, 88, 2, 12], [-132.5, 49, 56, 88, 2, 12]];
+    const rHi = [[-80, 61, 88, 104, 4, 2], [-112, 61, 88, 104, 8, 2], [-124, 59, 88, 102, 10, 2], [-130, 55, 88, 99, 10, 2], [-132.5, 49, 88, 96, 8, 2]];
+    K.m(shell(rLo), dbl(col), { name: "rearLo" }); K.m(shell(rHi), dbl(hood), { name: "rearHi" });
+    for (const s of [-1, 1]) { lamp(K, "tail", box(10, 3, 8, { r: 2 }), "#ff4a3a", "#a3201b", { at: [s * 38, -132.4, 76] }); lamp(K, "ind", box(5, 2.6, 4, { r: 1.4 }), "#ffb02e", "#f0a531", { at: [s * 38, -132.2, 68] }); }
+    K.m(faceGeo(rectPts(-20, -6, 20, 6), "back"), toon("#ffffff", { map: plateTex(o.plate || "DL 1R 2468", { bg: "#f2c230" }) }), { at: [0, -133.8, 70] });
+    K.m(faceGeo(rectPts(-12, -3.5, 12, 3.5), "back"), toon("#ffffff", { map: autoDecal("CNG", "#2e8a3e", "#ffffff") }), { at: [-26, -133.6, 92] });
+    K.m(cyl(2.4, 2.4, 30, { seg: 10 }), "#3a3b3e", { at: [26, -118, 30], pitch: 90 }); K.m(box(34, 40, 14, { r: 2 }), "#3b3d41", { at: [-6, -100, 32] }); // exhaust, engine sump
+    for (const s of [-1, 1]) { const w = wheel(K, s > 0 ? "wheelRR" : "wheelRL", [s * 53, -90, 20], 20, 10, { nuts: 4 }); K.m(halfShell(24, 13), dbl(trim), { at: [s * 53, -90, 20] }); }
+    // ---- HOOD: tube frame, canvas roof (front visor over the windscreen, crowned, sloping down at the back), rear window, roll-up side curtains
+    for (const s of [-1, 1]) { K.m(tube([[s * 50, 60, 166], [s * 60, 62, 172]], 1.6, { rseg: 6 }), trim);
+      K.m(tube([[s * 60, -30, 40], [s * 60, -30, 174]], 1.6, { rseg: 6 }), metal); K.m(tube([[s * 60, -30, 112], [s * 60, -86, 112]], 1.3, { rseg: 6 }), metal); // entry pole + side grab rail
+      K.m(tube([[s * 60, -112, 104], [s * 61, -106, 170]], 1.6, { rseg: 6 }), trim);
+      K.m(cyl(3.4, 3.4, 140, { seg: 12 }), shade(hood, -0.12), { at: [s * 64, -30, 168], pitch: 90 }); for (const y of [-80, 20]) K.m(box(1.4, 2, 9), trim, { at: [s * 65.6, y, 168] });
+      K.m(box(1.2, 178, 9, { r: 0.4 }), dbl(hood), { at: [s * 66, -24, 174] }); }
+    // the canvas: a crowned sheet swept along the side profile (visor over the windscreen, flat top, rounded drop to the rear body),
+    // its side edges turned down into a valance; the rear panel carries a clear plastic window
+    const prof = new THREE.CatmullRomCurve3([[76, 0, 171], [66, 0, 180], [0, 0, 183], [-62, 0, 181], [-104, 0, 172], [-124, 0, 154], [-131, 0, 128], [-131, 0, 96]].map((p) => new THREE.Vector3(p[1], p[0], p[2])), false, "catmullrom", 0.4);
+    const rings = [], HW = 67, NS = 44;
+    for (let i = 0; i <= NS; i++) { const t = i / NS, P = prof.getPointAt(t), Tg = prof.getTangentAt(t), ny = Tg.z, nz = -Tg.y, nl = Math.hypot(ny, nz) || 1, nY = ny / nl, nZ = nz / nl, r = [], off = (b) => [P.y + nY * b, P.z + nZ * b], valance = i < NS - 3 ? 10 : 2;
+      r.push([-HW + 1, ...off(-valance)]); for (let j = 0; j <= 14; j++) { const x = -HW + (2 * HW * j) / 14, b = 5 * (1 - Math.pow(x / HW, 4)); r.push([x, ...off(b)]); } r.push([HW - 1, ...off(-valance)]);
+      rings.push(r.map((q) => [q[0], q[1], q[2]])); }
+    K.m(loft(rings, { closedRing: false }), dbl(hood), { name: "hood" }); K.m(box(136, 6, 3, { r: 1 }), trim, { at: [0, 70, 172] });
+    for (const z of [178, 130]) { const tt = z > 150 ? 0.55 : 0.9; if (z < 150) continue; const P = prof.getPointAt(tt); K.m(box(130, 1.4, 1.4), trim, { at: [0, P.y + (z > 150 ? 0 : 2), P.z - 3] }); }
+    const rw = [[-30, -136.9, 114], [30, -136.9, 114], [26, -136.7, 138], [-26, -136.7, 138]]; K.m(quad(rw[1], rw[0], rw[3], rw[2]), toon("#26313a", { side: "double" })); K.m(polyTube(rw, 1.1, true), trim);
+    K.anchor("outL", { at: [-110, -45, 0], yaw: 90 }); K.anchor("outR", { at: [110, -45, 0], yaw: -90 }); K.anchor("outDriver", { at: [100, 20, 0], yaw: -90 });
+    K.box([0, 90, 80], [40, 40, 36]); K.box([0, -106, 72], [60, 26, 32]); K.box([0, -5, 36], [56, 60, 3]); K.box([0, -30, 177], [66, 100, 4]); K.box([0, -58, 52], [58, 22, 10]); },
   apply: vehApply });
 
 // ---------------------------------------------------------------- MOTORBIKE (100-125 cc commuter)
@@ -127,7 +175,13 @@ KIT.def("motorbike", { label: "motorbike (commuter)", size: [72, 196, 118], plac
   build(K, o) { const I = vinit(K), col = o.col || "#b3202a", trim = "#1b1b1e", chrome = "#cfd4d9";
     wheel(K, "wheelR", [0, -62, 30], 30, 9, { nuts: 0, rim: "#2a2b2e", hub: chrome });
     const hb = K.pivot("handlebar", [0, 46, 0], "z");
-    for (const s of [-1, 1]) K.m(tube([[s * 7, 2, 92], [s * 7, 18, 31]], 2.2, { rseg: 8 }), chrome, { parent: hb });
+    // forks run from the axle up through the lower and upper yokes; the bar sits in two risers on the top yoke, the lamp in a nacelle between the legs
+    for (const s of [-1, 1]) { K.m(tube([[s * 7, 1.4, 96], [s * 7, 18, 31]], 2.2, { rseg: 8 }), chrome, { parent: hb }); K.m(tube([[s * 7, 6.6, 75], [s * 7, 13, 50]], 2.9, { rseg: 8 }), "#2a2b2e", { parent: hb });
+      K.m(cyl(1.8, 2.2, 6, { seg: 10 }), "#2a2b2e", { at: [s * 6, -0.5, 98.5], parent: hb }); }
+    K.m(box(23, 9, 3, { r: 1.2 }), "#2a2b2e", { at: [0, 1, 95.5], parent: hb }); K.m(box(21, 8, 3, { r: 1.2 }), "#2a2b2e", { at: [0, 5.6, 79], parent: hb });
+    K.m(ellipsoid(11.5, 9, 9.5, { seg: 18 }), col, { at: [0, 3, 90], parent: hb }); K.m(box(14, 3, 4, { r: 1 }), "#2a2b2e", { at: [0, 0.5, 100.5], parent: hb });
+    K.m(box(24, 1.5, 10, { r: 1 }), "#2a2b2e", { at: [0, 12.2, 70], parent: hb }); K.m(faceGeo(rectPts(-11, -4, 11, 4), "front"), toon("#ffffff", { map: plateTex(o.plate || "UP 32 AB 1111") }), { at: [0, 13.1, 70], parent: hb });
+    for (const s of [-1, 1]) K.m(tube([[s * 7, 7, 76], [s * 9, 11.6, 72]], 0.8, { rseg: 5 }), "#2a2b2e", { parent: hb });
     wheel(K, "wheelF", [0, 18, 30], 30, 9, { parent: hb, nuts: 0, rim: "#2a2b2e", hub: chrome });
     K.m(halfShell(33, 12), toon(col, { side: "double" }), { at: [0, 18, 30], roll: 0, parent: hb });
     K.m(tube([[-34, -6, 104], [-14, -1, 100], [14, -1, 100], [34, -6, 104]], 1.2, { rseg: 6 }), "#2a2b2e", { parent: hb });
@@ -135,7 +189,7 @@ KIT.def("motorbike", { label: "motorbike (commuter)", size: [72, 196, 118], plac
       K.m(tube([[s * 22, -1, 101], [s * 28, -3, 124]], 0.6, { rseg: 5 }), "#2a2b2e", { parent: hb }); K.m(cyl(4.5, 4.5, 1, { seg: 16 }), "#2a2b2e", { at: [s * 28, -3, 126], pitch: 80, parent: hb });
       K.m(box(5, 3, 3, { r: 1 }), "#f0a531", { at: [s * 12, 10, 90], parent: hb }); }
     K.m(lathe([[0.01, -4], [7.6, -3], [8.6, 2], [8, 4]], 20), chrome, { at: [0, 8, 88], pitch: 90, parent: hb }); lamp(K, "head", cyl(7.2, 7.2, 1.2, { seg: 20 }).rotateX(Math.PI / 2), "#fffbe2", "#cfe3ee", { at: [0, 12.2, 88], parent: hb });
-    K.m(cyl(5, 5, 4, { seg: 16 }), "#2a2b2e", { at: [0, -2, 104], pitch: 70, parent: hb }); K.m(cyl(4, 4, 0.6, { seg: 16 }), unlit("#e8f2f6"), { at: [0, -3, 106], pitch: 70, parent: hb });
+    K.m(cyl(5.5, 5.5, 5, { seg: 16 }), "#2a2b2e", { at: [0, 1, 101], pitch: 60, parent: hb }); K.m(cyl(4.4, 4.4, 0.6, { seg: 16 }), unlit("#e8f2f6"), { at: [0, -0.4, 103.4], pitch: 60, parent: hb });
     for (const s of [-1, 1]) K.grip(s > 0 ? "barR" : "barL", { pivot: "handlebar", at: [s * 30, -5, 106], into: [0, 0, -1], thumb: [-s, 0, 0], prim: { type: "cyl", c: [s * 30, -5, 103.6], axis: [1, 0, 0], r: 1.9, h: 12 }, style: "power" });
     // frame, tank, seat, side panels, engine, exhaust, chain guard, shocks, rear end
     K.m(tube([[0, 46, 92], [0, 30, 64], [0, 22, 42]], 2.6, { rseg: 8 }), trim); K.m(tube([[0, 44, 88], [0, 10, 74], [0, -20, 70], [0, -62, 78]], 2.2, { rseg: 8 }), trim);

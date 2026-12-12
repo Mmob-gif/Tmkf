@@ -18,7 +18,7 @@
 // Every hand stays out of the body (person.js pushes it out) and QA (qa.js) checks hands, feet and bodies against the kits'
 // colliders and the ground on every frame.
 import * as THREE from "three";
-import { G, mesh, box } from "../core/geo.js";
+import { G, mesh, box, extrude, rectPts } from "../core/geo.js";
 import { toon } from "../core/mat.js";
 import { V, D2R, clamp, lerp, sm, eio, fwdOf, rightOf, yawTo, PATH } from "../core/util.js";
 import { buildEnv } from "../core/env.js";
@@ -37,7 +37,7 @@ const HP = (h) => (typeof h === "string" ? HANDPOSE[h] || HANDPOSE.relaxed : h |
 
 export function WORLD(o = {}) {
   const scene = new THREE.Scene(); const env = buildEnv(scene, o.env || "day", o.envOpts || {});
-  const W = { id: o.id || "world", o, scene, env, kits: {}, klist: [], actors: {}, alist: [], events: [], cues: [], notes: [], fxs: [], walk: [], terrain: null };
+  const W = { id: o.id || "world", o, scene, env, cuts: [], kits: {}, klist: [], actors: {}, alist: [], events: [], cues: [], notes: [], fxs: [], walk: [], terrain: null };
   WORLDS[W.id] = W;
   if (o.terrain) { W.terrain = makeTerrain(o.terrain); scene.add(W.terrain.group); }
   else if (o.ground !== false) { const gm = mesh(box(o.groundSize || 60000, o.groundSize || 60000, 4), toon(o.ground || "#8a7a5a"), { at: [0, 0, -2] }); gm.receiveShadow = true; gm.userData.ground = true; scene.add(gm); W.groundMesh = gm; }
@@ -55,6 +55,9 @@ export function WORLD(o = {}) {
   W.kit = (id, kind, opt = {}) => { const inst = makeKit(kind, Object.assign({ id }, opt.o || {}, opt)); if (opt.st) inst.set(opt.st, 0);
     const k = { id, kind, inst, opt, st0: Object.assign({}, inst.st), yaw: opt.yaw || 0, track: [], slides: [] }; W.kits[id] = k; W.klist.push(k); scene.add(inst.group);
     k.place0 = W.resolvePlace(k, opt); k.track.push({ f: -1e9, place: k.place0 }); W.applyPlace(k, k.place0, 0);
+    // kits that cut the ground (a drain, a manhole) open a hole in the flat ground
+    if (inst.cut && W.groundMesh) { inst.group.updateMatrixWorld(true); const yw = (k.place0.yaw || 0) % 180; for (const c of inst.cut) { const w = inst.toWorld([c.c[0], c.c[1], 0]); const sw = Math.abs(yw) === 90; W.cuts.push(rectPts(w[0] - (sw ? c.hl : c.hw), w[1] - (sw ? c.hw : c.hl), w[0] + (sw ? c.hl : c.hw), w[1] + (sw ? c.hw : c.hl))); }
+      const gs = o.groundSize || 60000; W.groundMesh.geometry.dispose(); W.groundMesh.geometry = extrude(rectPts(-gs / 2, -gs / 2, gs / 2, gs / 2), 4, { holes: W.cuts }); }
     // walkable surfaces of static kits go into the world's ground
     if (inst.walk && !opt.moves) { inst.group.updateMatrixWorld(true); const yw = k.place0.yaw || 0;
       for (const s of inst.walk) { if (s.ramp) { W.walk.push({ ramp: true, a: inst.toWorld(s.a), b: inst.toWorld(s.b), hw: s.hw, c: [0, 0] }); continue; }
