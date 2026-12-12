@@ -18,8 +18,8 @@ window.addEventListener("load", async () => {
     const ids = (q.get("ids") || Object.keys(CAST).join(",")).split(","), angles = [0, 45, 90, 135, 180, 225, 270, 315], ex = ["neutral", "smile", "worried", "angry", "shocked", "sad", "calm", "thinking"];
     const cells = [], labels = [];
     for (const id of ids) { const C = CAST[id];
-      angles.forEach((a) => { cells.push(() => { floor(); const d = C.M.H * 2.1, p = [-Math.sin(a * D2R) * d, -Math.cos(a * D2R) * d, C.M.H * 0.62]; CAM.look(p, [0, 0, C.M.H * 0.5], 40); groundShadow([0, 0], 26, 18, 0, 0.2); drawPersonNow(C, solvePerson(C, standPose(C, [0, 0, 0], 0, { face: { expr: "neutral" } })), 12); }); labels.push(`${id} from ${a} deg`); });
-      ex.forEach((e) => { cells.push(() => { const d = 70, p = [-Math.sin(25 * D2R) * d, -Math.cos(25 * D2R) * d, C.M.H * 0.93]; CAM.look(p, [0, 0, C.M.H * 0.9], 45); drawPersonNow(C, solvePerson(C, standPose(C, [0, 0, 0], 0, { face: { expr: e } })), 12); }); labels.push(`${id}: ${e}`); }); }
+      angles.forEach((a) => { cells.push(() => { floor(); const d = C.M.H * 2.4, p = [Math.sin(a * D2R) * d, Math.cos(a * D2R) * d, C.M.H * 0.62]; /* 0 = in front of them (they face +y); the camera goes round */ CAM.look(p, [0, 0, C.M.H * 0.5], 40); groundShadow([0, 0], 26, 18, 0, 0.2); drawPersonNow(C, solvePerson(C, standPose(C, [0, 0, 0], 0, { face: { expr: "neutral" } })), 12); }); labels.push(`${id}: camera ${a} deg round from the front`); });
+      ex.forEach((e) => { cells.push(() => { const d = 85, p = [Math.sin(20 * D2R) * d, Math.cos(20 * D2R) * d, C.M.H * 0.93]; CAM.look(p, [0, 0, C.M.H * 0.9], 45); drawPersonNow(C, solvePerson(C, standPose(C, [0, 0, 0], 0, { face: { expr: e } })), 12); }); labels.push(`${id}: ${e}`); }); }
     cellsOut(cells, 8, (i) => labels[i]);
   } else if (mode === "objects") {
     const kinds = [...new Set(Object.values(WORLDS).flatMap((Wd) => Wd.list.map((o) => o.kind)))].filter((k) => !q.get("kinds") || q.get("kinds").split(",").includes(k));
