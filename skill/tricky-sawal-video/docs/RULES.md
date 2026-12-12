@@ -123,7 +123,33 @@ These are the rules a viewer feels even when they cannot name them. Every rule h
   on "बोतल". Show it with an insert or a medium shot, held long enough to read (0.7 s at least, usually 1.5-4 s).
 - Close-ups are for speakers and for the one detail that matters. A wide re-establishes the place after every 4-6 close shots.
 
+## 11b. OBJECTS LOOK LIKE THE REAL THING (v3 kits; each rule comes from a mistake Ranjit caught)
+- **Look it up first.** Before building or changing an object, search the internet for photos and dimensions of the real
+  one and copy its layout.
+  - Mistake: an auto-rickshaw built as a box with a wide flat front. A real one (Bajaj RE type) has a narrow tapered nose over
+    ONE front wheel, a headlamp on the nose, a tall near-upright windscreen with a wiper, handlebar steering, a 3-seat bench
+    over the rear axle, a rounded engine body at the back and a canvas hood on a tube frame.
+- **Windows are windows.** Glass, plastic sheet and windscreens are see-through from BOTH sides.
+  - Mistake: the auto's rear window was a black panel. It is a clear opening in the canvas: from behind you see the bench and
+    the windscreen; from inside you see the road behind.
+- **Every road vehicle has number plates front and back, head lamps, tail lamps and indicators**, mounted on the body's real
+  surface (not hidden inside a bevel or sunk in a panel). Two-wheelers carry a plate on the front fork or mudguard too.
+- **Parts that are joined are joined.** A handlebar sits in risers on the top yoke, the forks run through both yokes to the
+  axle, and the headlamp sits in a nacelle between the fork legs.
+  - Mistake: a motorbike handlebar floating above the forks.
+  - Check every joint from the side and from the front.
+- **Solid things are solid all round.** A kilometre stone is one cast stone with rounded edges. Its paint (the coloured dome,
+  the lettering) is flush on its faces, with no gap and no inner surface visible from any angle.
+- **Open things have an inside.** A dustbin has an inner wall, a floor, a rolled rim, a lid with an underside and hinge
+  knuckles, a liner bag folded over the rim and rubbish. A godown has walls, a floor, sacks and a real sleeping corner.
+  - Mistake: a dustbin that was an empty shell.
+- **Beds hold one sleeper each** unless the story says otherwise. The chowkidar and the girl each get their own cot.
+- **Check every object on the sheet from 4 sides AND in each state** (open, lit, ringing), plus a close-up of anything with
+  glass, joints or lettering: `test/kits.html?...&st={...}&tgt=x,y,z&zoom=3`.
+
 ## 12. CHECKLIST BEFORE RENDERING (all must be yes)
+- Every object was checked against a real reference: plates and lamps on vehicles, glass see-through both ways, joints
+  joined, solid things solid, open things with an inside (§11b).
 1. BREAKDOWN.md lists every place phrase, and the plan sheet matches it.
 2. Cast sheet: every person reads (gender, age, build) from all 8 angles. Limbs are joined, and cloth hangs.
 3. Object sheet: every object at real size, correct from 4 sides, with nothing missing that the story names.

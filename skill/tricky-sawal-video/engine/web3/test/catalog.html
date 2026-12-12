@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body>
+<script type="importmap">{"imports":{"three":"../lib/three.module.js"}}</script>
+<script type="module">
+// catalog: builds every registered kit once and writes its card (size, place, states, uses, anchors, seats, grips, pivots, parts)
+// as JSON into <pre id=out>. tools/kitdoc.mjs turns it into docs/KITS_V3.md, so the kit docs never go out of date.
+import { KIT, makeKit } from "../kits/kit.js";
+import "../kits/all.js";
+const out = []; window.LOGK = location.search.includes("log");
+for (const kind of KIT.list().sort()) { const d = KIT.defs[kind]; let k = null, err = null; if (window.LOGK) console.log("kit", kind); try { k = makeKit(kind, {}); } catch (e) { err = String(e); }
+  const I = k ? (k.inst || k) : {}; const r = (a) => a && a.map((x) => Math.round(x));
+  out.push({ kind, label: d.label || "", size: d.size || null, place: d.place || "", states: d.states || {}, uses: d.uses || [], err,
+    anchors: Object.entries(I.anchors || {}).map(([n, a]) => ({ n, at: r(a.at), yaw: a.yaw || 0 })), seats: (I.seats || []).map((s) => ({ id: s.id, at: r(s.at), h: s.h, driver: !!s.driver, astride: !!s.astride })),
+    grips: Object.entries(I.grips || {}).map(([n, g]) => ({ n, style: g.style || "", pivot: g.pivot || "" })), pivots: Object.keys(I.pivots || {}), colliders: (I.colliders || []).length,
+    walk: (I.walk || []).length, cut: !!I.cut }); }
+const pre = document.createElement("pre"); pre.id = "out"; pre.textContent = JSON.stringify(out); document.body.appendChild(pre); window.CATALOG = out; window.done = true;
+</script></body></html>

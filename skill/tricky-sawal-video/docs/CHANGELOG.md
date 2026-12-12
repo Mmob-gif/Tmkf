@@ -59,3 +59,40 @@ Limbs looked detached, and objects looked the same from every side. v2 replaces 
 ### Kept from v1
 The flat channel look, the formats, captions, the 20 % / 30 % mix, the quiz-mode rules and endings, the story mode rules, variety
 (LOOK.md), the 2D rig kit for creatures and flat tableaux, timing, gap, envelope and finishing tools.
+
+## v3 (three.js world engine, `engine/web3/`)
+- **Renderer.** A real WebGL renderer: three.js r187 with toon materials, ink outline, depth of field (focus in cm), colour
+  grade, vignette and grain. It renders headless on CPU through SwiftShader with `render3.mjs`.
+- **People.** Whole skinned body first, then clothes cut from the body's measurements in layers (shirt, kurta, saree, labcoat,
+  robe, shawl, frock, jeans, dhoti...), then hair (bun, braid, jata, long...) and beards. The face has 19 expressions and the
+  mouth follows voice windows. Hands use real grips on objects.
+- **Motion.** Gait with planted feet and heel-toe roll for walk and run (no foot sliding), footprints, step-turns. Sitting,
+  standing up, lying on the back or side, squatting, kneeling, jumping. Actions: knock, push, pick up, put down, give, pour,
+  pump, untie, phone to the ear, throw, pull and more.
+- **Kits.** 58 objects in real cm, each with parts, pivots, anchors, seats, grips, colliders and states:
+  - vehicles with glass, interiors, seats, opening doors, plates and lamps (car, taxi, SUV, police jeep, van, ambulance,
+    truck, bus, auto-rickshaw, motorbike, bicycle);
+  - equipment with insides (handpump, dustbin, milestone, hydrant...);
+  - buildings with interiors (room, clinic, godown, hut, house);
+  - a hill fort with gatehouse, bastions, palace and ramp;
+  - terrain with hills, roads and trails, plus trees, bushes, rocks and grass.
+
+  The full catalogue is generated from the code (`docs/KITS_V3.md`).
+- **World and cameras.** One persistent world per place with a timeline (`WORLD`). Shots are cameras looking at it (`SHOT`,
+  `CAM.single/ots/insert/move/hand...`), so continuity is automatic.
+- **QA every frame.** It checks for:
+  - feet sunk, and kits floating or buried;
+  - hands, feet or pelvis inside objects;
+  - subjects out of frame;
+  - the 180° line;
+  - story notes.
+- **Fixes from Ranjit's checks:**
+  - a real auto-rickshaw with a see-through rear window;
+  - number plates and lamps on every vehicle;
+  - the bike handlebar joined to the forks;
+  - a solid milestone;
+  - a dustbin with an inside;
+  - a grounded fort;
+  - real bushes and rocks;
+  - the godown with the chowkidar and the girl on their own cots.
+

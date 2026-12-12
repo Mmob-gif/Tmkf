@@ -11,7 +11,22 @@ other script skills. This skill turns the recorded voiceover into the finished M
 
 **Read `docs/RULES.md` before every video.** It is the real-world rulebook (places from words, solid objects, joined bodies,
 gravity cloth, real hand actions, real cameras, light, continuity, sound) with the mistakes it prevents. `docs/API3D.md` is the
-full API. `examples/baba_clinic/` is a complete worked example (3 places, 5 people, 20 shots, QA clean).
+legacy v2 API. `docs/API_V3.md` is the v3 API and `docs/KITS_V3.md` lists every object. `engine/web3/stories/baba_v3.js` is a complete
+worked example (3 places, 5 people, 21 shots, QA 0 errors).
+
+## Two engines: v3 (default) and v2 (legacy)
+- **v3, `engine/web3/`: the default for every new video.** A real WebGL 3D renderer (three.js) with toon two-tone shading,
+  a thin ink outline, depth of field, colour grade and grain. Its parts:
+  - People built body first, then clothes cut from the body, then hair and face.
+  - Real gait with planted feet; real hand grips; sitting and lying poses.
+  - Kits modelled from real references: vehicles with glass, interiors, seats, opening doors, number plates and lamps; equipment
+    with insides; buildings with interiors; a hill fort.
+  - Terrain with hills, roads and trails; scattered trees, bushes, rocks and grass.
+  - Per-frame QA.
+  - API: `docs/API_V3.md`. Every object: `docs/KITS_V3.md`. Worked example: `engine/web3/stories/baba_v3.js` (3 worlds,
+    5 people, 21 shots, QA 0 errors).
+- **v2, `engine/web/`: legacy.** Canvas "3D-lite" plus the 2D rig kit, kept for flat 2D inserts, creatures and old projects
+  (`docs/API3D.md`, `examples/baba_clinic/`).
 
 ## How the engine thinks (the one idea behind everything)
 **A story is one persistent 3D world per place, filmed by real cameras.** Places, objects and people are built once in
@@ -21,11 +36,16 @@ lying, talking. Every shot is a camera standing somewhere in that world. So:
   behind Nisha);
 - a chair that is sat on was always there, and a phone that rings lies on the desk;
 - a prop goes where a hand puts it and stays there;
+- a window you can see through shows what is really behind it;
 - objects and people look different from every side, at their real size;
 - the same frame can be filmed from any angle, so cutting is free.
 
-The look stays the channel's flat style: no outlines; flat two-tone shading from one key light; dot eyes with a highlight;
-rosy cheeks; soft shadows; Baloo 2 text; and soft gradient skies with a far panorama.
+The look is the channel's flat toon style:
+- two-tone shading from one key light and a thin ink outline;
+- dot eyes with a highlight, rosy cheeks;
+- soft shadows;
+- Baloo 2 text;
+- soft gradient skies (day, dawn, dusk, night) with distant hills.
 
 ## Two modes, decided by the script
 - **Quiz mode:** a tricky-question video with the 10-second timer lines and one of the five fixed endings (see "Quiz-mode rules").
@@ -63,8 +83,10 @@ Requirements: Node 18+ with Playwright + Chromium, ffmpeg with libass, and Pytho
 2. `python3 timing.py voice.mp3 work/script.txt --out work` → `work/words.json` (+ phrases).
 3. Quiz mode only: `python3 gap.py voice.mp3 work/words.json --after "शुरू होता है... अब!"` → `voice_gap.wav` (10 s gap). From
    then on it is THE voice.
-4. Lip sync: `python3 envelope.py <voice> web/env.js` (how open) + `python3 visemes.py work/words.json web/visemes.js` (which shape:
-   aa / ee / oh / oo / mm from the actual sounds). `TOTAL = round(duration × 30)`.
+4. Lip sync: `python3 envelope.py <voice> work/env.js` (how open) + `python3 visemes.py work/words.json work/visemes.js` (which
+   shape). In v3, import them in the story module and set `W.visemes = { <actorId>: (f) => open 0..1 }` for each world.
+   The mouth then follows the voice inside each `say(f0, f1)` window (without it, a natural talking rhythm is used).
+   `TOTAL = round(duration × 30)`.
 5. `work/LINES.md`: every sentence and quoted line with its start and end frames. Who speaks it and what it shows.
 
 ### 4. BREAKDOWN.md (the story's words → the world)
@@ -73,56 +95,99 @@ where it is and what state it is in. Every person: look, clothes, what they carr
 Every action: who does what to what, on which line. Example: "highway clinic" → clinic room x -250..250, y -200..200, door in the
 south wall facing the highway at y = -800, shoulder between them.
 
-### 5. Cast, objects, places: build and CHECK
-- `web/cast.js`: `const CAST = { id: PERSON({...}) }` (API3D.md). Gender, age and build must read from every side (RULES §3).
-- `web/objects_story.js`: every object the story needs that the library lacks, written with `OBJ.def` in real cm. The library is
-  a cache, never a limit: a fort, a temple bell, a bullock cart, a sword, a drone. Anything is built from box / cyl / lathe /
-  sphere / capsule / prism / quad / group / draw parts, with anchors (top, seat, grip, spout, screen) and states.
-- `web/world.js`: one `WORLD` + `SET3` per place (rooms with door and window openings, roads, sky, horizon). Objects are placed by
-  BREAKDOWN.md, and actors start where the story has them.
-- Render the sheets and check each one yourself:
-  `node render.mjs page "sheets3d.html?s=cast" stills/cast.png` (8 angles + 8 expressions per person),
-  `node render.mjs page "sheets3d.html?s=objects" stills/objects.png` (each object from 4 sides next to a 170 cm figure),
-  `node render.mjs page "sheets3d.html?s=plan" stills/plan.png` (top view: the clinic beside the road, the door facing it, walk
-  paths through doors, nobody walking along the asphalt).
-- Send the cast and plan sheets to Ranjit as progress (one Nepali line) and continue.
+### 5. Cast, objects, places: build and CHECK (v3)
+Write one story module, `engine/web3/stories/<slug>.js`, using `stories/baba_v3.js` as the template. It holds the CAST, the
+worlds, the timeline and the shots (`docs/API_V3.md`).
 
-### 6. The timeline (world.js): acting and continuity
-Write the story as events on global frames, timed to LINES.md: walks (`walk`, `goSit`, `goTo`), actions (`do`, `pickup`, `putdown`,
-`give`, `pour`, `knock`...), looks (`look`), faces (`face`), speech (`say` on the speaker's line windows), state changes with a cause
-(`set` / `tween` with `why`), wear changes (`wears`), FX (`fx`, `footprints`) and sound cues the world cannot infer (`cue`). Then
-`work/CONTINUITY.md` (RULES §9).
+**CAST.** `PERSON({...})` with sex, age, height, build, skin, hair, beard, face marks, outfit layers (inner to outer), footwear
+or bare feet, and accessories. Gender, age and build must read from every side.
+Check: `node render3.mjs page ../web3 "test/char.html?who=<id>&views=0,45,90,135,180,225,270,315" stills/cast_<id>.png`.
+
+**Objects.** Every object is a kit. Look in `docs/KITS_V3.md` first. A missing object is written with `KIT.def` in
+`kits/*.js`, in real cm, **after looking at a real reference on the internet** (search: "<object> real photo side view",
+"<object> dimensions"). Each kit needs:
+- parts, pivots (doors, lids, wheels), anchors, seats, grips, colliders and states;
+- solid where the real thing is solid, a modelled inside where it is open;
+- glass you can see through both ways;
+- for road vehicles: plates and lamps on the body skin.
+
+Check the new or changed kits: `test/kits.html?kinds=a,b&views=0,90,180,270&el=12&zoom=1.4` (plus `&st={...}` for open,
+lit or ringing states, and `&tgt=x,y,z&zoom=3` for close-ups). Then run `node kitdoc.mjs ../web3 ../../docs/KITS_V3.md`.
+
+**Places.** One `WORLD` per place, laid out by BREAKDOWN.md:
+- env (day, dawn, dusk, night);
+- terrain with hills, plateau, roads and trails;
+- buildings (room, clinic, godown, hut, house, fort) placed on the ground;
+- props on anchors (`on: [kit, anchor, [right, fwd]]`);
+- nature from `scatter` with `maxSlope` and `where`, kept clear of paths and cameras, plus `grassField`.
+
+Check each place: `index.html?story=stories/<slug>.js&sheet=<a few frames>` and `test/land.html`-style far views. Nothing
+floats, nothing is buried, a building's plinth reaches the ground.
+
+Send the cast and object sheets to Ranjit as progress (one Nepali line) and continue.
+
+### 6. The timeline: acting and continuity
+Write the story as events on global frames, timed to LINES.md (`docs/API_V3.md` §5):
+- walks: `walk`, `run`, `goSit` with `via` and `speed` (keep an elder's entrance short so they sit before speaking), `goTo`,
+  `turnTo`;
+- postures: `sit`, `stand`, `lie`, `getUp`, `squat`, `kneel`, `jump`;
+- hands: `pickup`, `putdown`, `give`, and `do(...)` with knock, push, pour, pump, untie, phoneEar, throw, pull...;
+- looks (`look`), faces (`face`) and speech windows (`say`);
+- state changes with a cause (`set` / `tween` with `why`), wear changes (`wears`);
+- FX (`fx("stream")`, footprints from the gait's `prints`) and sound cues the world cannot infer (`cue`).
+
+Then write `work/CONTINUITY.md` (RULES §9).
 - Start each action on the frame the voice describes it (the knock lands on "दस्तक").
 - A person who listens is alive: looks at the speaker, blinks, sometimes nods. Breathing is automatic.
-- Write the voice windows for every speaking person. The mouth only moves inside them.
+- Sleepers each get their own bed. Two people never share one bed unless the story says so.
 
-### 7. Camera plan → shots.js
-`work/SHOTS.md`: one row per shot with frames, the line spoken, size + angle, subject, line of action, DOF, and why this angle. Then
-`web/shots.js` with `SHOT3` + `CAM3` helpers (API3D.md). Film rules:
+### 7. Camera plan → SHOTs
+`work/SHOTS.md`: one row per shot with frames, the line spoken, size + angle, subject, line of action, DOF, and why this angle.
+Then the `SHOT({...})` list at the end of the story module, with `CAM.*` helpers (`docs/API_V3.md` §6), and `FILM({ total })`.
+Film rules:
 - **Every narration sentence gets a new angle** (establishing, wide, MS, insert of the prop or hand, high or low, POV, tracking,
   ground-level tilt-up). A sentence longer than about 4 s gets a second cut or a move. Shots last 1.5-4 s on Shorts and 2-5 s on 16:9.
 - **Never a jump cut** (same size and angle twice). **Close-ups only for speakers** and for the one detail that matters.
-- **Dialogue: OTS both ways** (`CAM3.ots`, side "auto" picks the shoulder that sees the face through no door jamb or wall), plus
-  singles and reactions. Keep the 180° line (`line: [a, b]`).
-- **Inserts** for hands and props (`CAM3.insert`): the ringing phone on the desk, the bottle in the fist, the bandage.
-- **Always some motion:** walking, actions, slow moves (`CAM3.move`), handheld breath (`CAM3.hand`), and FX (mist, smoke, fire).
-  No locked still frame on nothing over 8 s (QA S7).
-- Cuts are hard. Use `dissolve: 12-16` for a time or place jump.
-- Quiz overlays (`QCARD`, `OPTIONS`, `RULES`, `COUNTDOWN`, `ENDCARD`) and story `PROOF` cards go in `ui: (f, t) => {}`.
+- **Dialogue:**
+  - OTS both ways (`CAM.ots`), plus singles (`CAM.single` with a size and an angle) and reactions.
+  - Keep every dialogue camera on ONE side of the line (`line: [a, b]`; angles are measured from each person's own front, so
+    the two people take opposite signs).
+  - Leave `line` off an establishing shot filmed from behind one of them.
+  - If a shoulder fills half the frame, use a clean single instead.
+- **Inserts** for hands and props (`CAM.insert`): the ringing phone on the desk, the bottle in the fist, the bandage.
+- **No camera inside a wall, a door or a head**, and no foreground tree across the subject or the landmark:
+  - clear the area (`scatter` `where`) or move the camera;
+  - check with the storyboard.
+- **Always some motion:** walking, actions, slow moves (`CAM.move`), handheld breath (`CAM.hand`), FX. No locked still frame
+  on nothing over 8 s.
+- Cuts are hard. Use `fade: { in, out }` for a time or place jump.
 
 ### 8. QA + storyboard (never skipped)
-1. `node render.mjs qa qa.json` → 0 errors. Fix every warning or write in CONTINUITY.md why it is right. QA checks floating
-   props, pops, causeless moves and state changes, walking through furniture or walls or along roads, cameras inside things or
-   behind walls, the 180° line, OTS faces, subjects in frame, captions on faces, knee cuts and shot lengths (RULES.md list).
-2. Storyboard: render the middle frame of every shot (`node render.mjs stills/sb "<frames>"`, `python3 sheet.py stills/sb
-   stills/sb.jpg 5`) and LOOK at it against RULES §1-11. Look closer at anything odd: render a debug grid of extra angles
-   (examples/baba_clinic shows the dbg pattern) and fix the world, the action or the camera, never paint over it.
+1. `PAGE="index.html?story=stories/<slug>.js" node render3.mjs qa ../web3 work/qa.json "$(seq -s, 0 3 <TOTAL-1>)"` → **0
+   errors**. Fix every warning, or write in CONTINUITY.md why it is right. QA checks:
+   - feet sunk and kits floating or buried;
+   - hands, feet or pelvis inside any kit;
+   - subjects out of frame;
+   - the 180° line;
+   - story notes.
+2. Storyboard: `index.html?story=...&sheet=<middle frame of every shot>&tw=480&cols=4` → `stills/sb.png`. LOOK at it against
+   RULES:
+   - heads cut;
+   - a camera blocked by a door or a shoulder;
+   - people standing when they should sit;
+   - hands not visible in a hand shot.
+
+   Look closer at anything odd with extra frames, and fix the world, the action or the camera, never paint over it.
 3. Send the storyboard as progress and continue.
 
 ### 9. Render
-`node render.mjs frames "0-<TOTAL-1>"` (one worker per core on separate ranges, `RESUME=1`; about 0.6 s per 1080p frame per worker).
-Then `ffmpeg -framerate 30 -i frames/f%04d.jpg -c:v libx264 -crf 22 -pix_fmt yuv420p out/check.mp4` and `python3 motioncheck.py
+`PAGE="index.html?story=stories/<slug>.js" node render3.mjs frames ../web3 frames "a-b"`:
+- one worker per core on separate ranges, `RESUME=1` to continue;
+- about 1-1.5 s per 1080p frame per worker on CPU.
+
+Then `ffmpeg -framerate 30 -i frames/f%04d.jpg -c:v libx264 -crf 20 -pix_fmt yuv420p out/check.mp4` and `python3 motioncheck.py
 out/check.mp4`. The cuts must match the plan. Look at the frame before every cut.
+Cue sheet for the sound: `PAGE=... node render3.mjs cues ../web3 work/cues.json`.
 
 ### 10. Sound
 1. `node render.mjs cues work/cues.json` → every sound the world implies (foot plants, knocks, rings, pours, chairs, doors, trucks).
@@ -141,7 +206,8 @@ out/check.mp4`. The cuts must match the plan. Look at the frame before every cut
 `out/<Title> - captions.mp4` with one Nepali line (opening · palette · camera; plus the ending number in quiz mode).
 
 ### 12. Save to the library
-New objects, people worth reusing, new actions and new places go back into `engine/web/objects.js` / `motion.js` / `sets3d.js`.
+New kits go into `engine/web3/kits/*.js` (and `docs/KITS_V3.md` via `kitdoc.mjs`). New actions go into `world/world.js` (ACT),
+new garments into `char/wardrobe.js`, and the story module stays in `engine/web3/stories/` as an example.
 Give Ranjit the updated skill zip with a one-line Nepali note.
 
 ## Quiz-mode rules (all agreed with Ranjit; no exceptions)
@@ -181,16 +247,20 @@ with `draw` parts and states (legs moving with a phase). Flat 2D shots and 3D sh
 ## Package contents
 ```
 SKILL.md                this file: the workflow and the channel's rules
-docs/RULES.md           the real-world rulebook (12 groups + checklist)
-docs/API3D.md           the 3D engine API
-docs/CHANGELOG.md       what changed from v1 (2D only) to v2 (3D world)
-examples/baba_clinic/   a full worked example: cast, story objects (a hill fort), 3 worlds, 20 shots, cue sheet, docs
-engine/web/             3D engine: w3d objects puppet face cloth motion scene sets3d fx cam qa3d sheets3d (+ index.html order)
-                        2D kit: core rig human creatures crowd actions scenery film quiz; fonts
-engine/tools/           setup.sh render.mjs (frames / stills / page / qa / cues) timing.py gap.py envelope.py visemes.py
-                        captions.py sheet.py motioncheck.py finish.sh preview.sh extra_font.sh
-engine/audio/           score.py (music + 40 SFX incl. knock phone_ring phone_buzz pour fire match step_bare step_dirt cloth chair
-                        glass door_open truck room_tone night) world_sfx.py voicefx.py mix.py finish_audio.py dsp.py instruments.py
+docs/RULES.md           the real-world rulebook (12 groups + v3 kit rules + checklist)
+docs/API_V3.md          the v3 engine API (people, kits, world, actors, cameras, film, QA, tools)
+docs/KITS_V3.md         every v3 object: size, states, uses, anchors, seats, grips, pivots (generated by kitdoc.mjs)
+docs/API3D.md           the legacy v2 API
+docs/CHANGELOG.md       v1 (2D) → v2 (3D-lite) → v3 (three.js world)
+engine/web3/            v3: core (geo mat render env util) · char (person body wardrobe hair face hands acc rig) · motion (gait
+                        poses) · kits (kit equipment props buildings vehicles vehicles2 nature fort) · world (world cam film) ·
+                        stories/baba_v3.js · test pages (kits char gait world land catalog dbg) · lib (three.js r187, MIT)
+engine/web/             v2 legacy engine and the 2D kit
+examples/baba_v3/       storyboard, QA report and the cue list of the v3 example
+examples/baba_clinic/   the v2 worked example
+engine/tools/           render3.mjs (page / frames / qa / cues) kitdoc.mjs · render.mjs (v2) setup.sh timing.py gap.py envelope.py
+                        visemes.py captions.py sheet.py motioncheck.py finish.sh preview.sh extra_font.sh
+engine/audio/           score.py (music + 40 SFX) world_sfx.py voicefx.py mix.py finish_audio.py dsp.py instruments.py
 engine/fonts_ttf/       Baloo 2 (caption fonts)
-LICENSES/               MIT (audio synths and render/timing tools), SIL OFL (Baloo 2)
+LICENSES/               MIT (audio synths, render/timing tools, three.js), SIL OFL (Baloo 2)
 ```

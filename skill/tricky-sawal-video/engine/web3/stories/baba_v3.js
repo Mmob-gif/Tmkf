@@ -48,7 +48,7 @@ B.do("knock", 212, 46, { at: knock, count: 3, per: 8 }); WC.cue(224, "knock", { 
 N.face(0, "tired", 220).look(0, 220, "register", 0.7);
 N.look(222, 345, knock).face(224, "worried", 200); N.say(272, 296);
 B.do("push", 296, 40, { at: push, touch: "clinic" }); WC.tween(308, 28, "clinic", { door0: 1 }, "Baba pushes it open"); WC.cue(308, "door_open");
-B.goSit(338, "vchair", { via: [[-140, -150], [-70, -105], [-20, -24]] });
+B.goSit(326, "vchair", { via: [[-140, -150], [-40, -46]], speed: 112 });
 N.look(346, 600, "baba").face(346, "worried", 300); B.face(320, "calm", 2000);
 B.look(470, 600, "nisha"); B.say(482, 540); N.say(552, 596);
 WC.set(602, "phone", { ringing: true, screen: "ringing", caller: "Kabir" }, "an incoming call"); WC.cue(602, "ring", { dur: 2.5 });
@@ -116,18 +116,17 @@ S({ a: 0, b: 119, world: WC, name: "01 EWS highway", subject: "baba", cam: (f, t
 S({ a: 120, b: 189, world: WC, name: "02 side track", cam: (f, t) => { const A = anchor(WC, "baba", f), r = rightOf(A.yaw); return { pos: V.add(A.root, V.add(V.mul(r, 340), [0, 0, -40])), look: V.lerp([A.root[0], A.root[1], 40], A.chest, eio(clamp(t / 69))), mm: 35 }; } });
 S({ a: 190, b: 264, world: WC, name: "03 knock", subject: "baba", cam: (f) => CAM.single(WC, f, "baba", { size: "MS", angle: 95 }), dof: { focus: "baba", far: 5 } });
 S({ a: 265, b: 309, world: WC, name: "04 Nisha looks up", subject: "nisha", cam: (f) => CAM.single(WC, f, "nisha", { size: "MS", angle: -25 }), dof: { focus: "nisha", far: 5 } });
-S({ a: 310, b: 389, world: WC, name: "05 door opens", subject: "nisha", line: ["baba", "nisha"], cam: (f) => CAM.ots(WC, f, "baba", "nisha", { side: "R", size: "MS" }), dof: { focus: "nisha", far: 4, near: 8 } });
+S({ a: 310, b: 389, world: WC, name: "05 door opens", subject: "baba", cam: CAM.fixed([115, 175, 160], [-140, -200, 115], 28), dof: { focus: "baba", far: 4, near: 8 } });
 S({ a: 390, b: 489, world: WC, name: "06 wide inside", subject: "baba", line: ["baba", "nisha"], cam: CAM.fixed([215, 165, 205], [-60, -80, 85], 20) });
-S({ a: 490, b: 549, world: WC, name: "07 OTS Nisha->Baba", subject: "baba", line: ["baba", "nisha"], cam: (f) => CAM.ots(WC, f, "nisha", "baba", { side: "R", size: "MCU" }), dof: { focus: "baba", far: 5, near: 9 } });
-S({ a: 550, b: 601, world: WC, name: "08 OTS Baba->Nisha", subject: "nisha", line: ["baba", "nisha"], cam: (f) => CAM.ots(WC, f, "baba", "nisha", { side: "R", size: "MCU" }), dof: { focus: "nisha", far: 5, near: 9 } });
+S({ a: 490, b: 549, world: WC, name: "07 OTS Nisha->Baba", subject: "baba", line: ["baba", "nisha"], cam: (f) => CAM.ots(WC, f, "nisha", "baba", { side: "L", size: "MS" }), dof: { focus: "baba", far: 5, near: 9 } });
+S({ a: 550, b: 601, world: WC, name: "08 OTS Baba->Nisha", subject: "nisha", line: ["baba", "nisha"], cam: (f) => CAM.single(WC, f, "nisha", { size: "MS", angle: -38 }), dof: { focus: "nisha", far: 5, near: 9 } });
 S({ a: 602, b: 641, world: WC, name: "09 insert phone", cam: (f) => CAM.insert(WC, f, "phone", { yaw: 200, elev: 42, fill: 42, mm: 70 }), dof: { focus: "phone", far: 6 } });
-S({ a: 642, b: 711, world: WC, name: "10 pick up", subject: "nisha", line: ["baba", "nisha"], cam: (f) => CAM.single(WC, f, "nisha", { size: "MS", angle: 28 }), dof: { focus: "nisha", far: 5 } });
-S({ a: 712, b: 789, world: WC, name: "11 MCU call", subject: "nisha", line: ["baba", "nisha"], cam: (f) => CAM.hand(CAM.single(WC, f, "nisha", { size: "MCU", angle: 32 }), f, 0.6), dof: { focus: "nisha", far: 6 } });
+S({ a: 642, b: 711, world: WC, name: "10 pick up", subject: "nisha", line: ["baba", "nisha"], cam: (f) => CAM.single(WC, f, "nisha", { size: "MS", angle: -28 }), dof: { focus: "nisha", far: 5 } });
+S({ a: 712, b: 789, world: WC, name: "11 MCU call", subject: "nisha", line: ["baba", "nisha"], cam: (f) => CAM.hand(CAM.single(WC, f, "nisha", { size: "MCU", angle: -32 }), f, 0.6), dof: { focus: "nisha", far: 6 } });
 S({ a: 790, b: 835, world: WC, name: "12 Baba listens", subject: "baba", line: ["baba", "nisha"], cam: (f) => CAM.single(WC, f, "baba", { size: "MCU", angle: 25 }), dof: { focus: "baba", far: 5 } });
-S({ a: 836, b: 929, world: WC, name: "13 call ended", line: ["baba", "nisha"], cam: (f) => { const A = WC.actors.nisha.cur, r = rightOf(A.yaw), bk = fwdOf(A.yaw), ph = WC.kitPos("phone"), bb = WC.actors.baba.cur;
-  return { pos: V.add(A.eyes, V.add(V.mul(r, 22), V.add(V.mul(bk, -24), [0, 0, 6]))), look: V.lerp(ph, bb.chest, 0.12), mm: 34 }; }, dof: { focus: "phone", far: 6, near: 7 } });
-S({ a: 930, b: 1009, world: WC, name: "14 CU bandage off", subject: "baba", line: ["baba", "nisha"], cam: (f) => CAM.single(WC, f, "baba", { size: "CU", angle: 22 }), dof: { focus: "baba", far: 7 } });
-S({ a: 1010, b: 1060, world: WC, name: "15 Nisha shock", subject: "nisha", line: ["baba", "nisha"], cam: (f) => CAM.single(WC, f, "nisha", { size: "MCU", angle: 28 }), dof: { focus: "nisha", far: 6 }, fade: { out: 10 } });
+S({ a: 836, b: 929, world: WC, name: "13 call ended", subject: "nisha", line: ["baba", "nisha"], cam: (f) => CAM.single(WC, f, "nisha", { size: "MS", angle: -32 }), dof: { focus: "nisha", far: 6 } });
+S({ a: 930, b: 1009, world: WC, name: "14 CU bandage off", subject: "baba", line: ["baba", "nisha"], cam: (f) => CAM.single(WC, f, "baba", { size: "MCU", angle: 22 }), dof: { focus: "baba", far: 7 } });
+S({ a: 1010, b: 1060, world: WC, name: "15 Nisha shock", subject: "nisha", line: ["baba", "nisha"], cam: (f) => CAM.single(WC, f, "nisha", { size: "MCU", angle: -26 }), dof: { focus: "nisha", far: 6 }, fade: { out: 10 } });
 // godown
 S({ a: 1061, b: 1140, world: WY, name: "16 wide yard", subject: "kabir", fade: { in: 12 }, cam: (f, t) => CAM.move(CAM.fixed([620, -900, 230], [0, -200, 120], 24), CAM.fixed([540, -820, 210], [20, -180, 110], 26), t, 79) });
 S({ a: 1141, b: 1180, world: WY, name: "17 grabs bottle", subject: "kabir", cam: CAM.fixed([340, -560, 120], [80, -270, 85], 30), dof: { focus: "kabir", far: 4 } });

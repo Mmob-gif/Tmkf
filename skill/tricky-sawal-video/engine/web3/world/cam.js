@@ -34,7 +34,7 @@ export const CAM = {
   around: (c, yaw, dist, height, mm = 35, lookZ) => ({ pos: [c[0] + fwdOf(yaw)[0] * dist, c[1] + fwdOf(yaw)[1] * dist, height], look: [c[0], c[1], lookZ ?? c[2]], mm }),
   // one person at a shot size, from an angle round them
   single(W, f, id, o = {}) { const A = anchor(W, id, f), size = o.size || "MS", mm = o.mm || ({ ECU: 85, CU: 70, MCU: 55, MS: 45, MLS: 35, FS: 32, WS: 28, EWS: 24 })[size];
-    const span = SIZES[size] * A.H, top = A.top[2] + A.H * 0.03, zc = top - span / 2; const d = span / (2 * Math.tan(fovOf(mm) * D2R / 2)) * (o.fit ?? 1);
+    const span = SIZES[size] * A.H, top = A.top[2] + A.H * (size === "CU" || size === "ECU" ? 0.03 : 0.07), zc = top - span / 2; const d = span / (2 * Math.tan(fovOf(mm) * D2R / 2)) * (o.fit ?? 1);
     const yawC = (A.yaw + (o.angle ?? 20)), dir = fwdOf(yawC); const hz = o.height === "high" ? zc + d * 0.35 : o.height === "low" ? zc - d * 0.22 : o.height === "ground" ? 25 : typeof o.height === "number" ? o.height : Math.max(zc, A.eyes[2] - span * 0.15);
     const c = [A.head[0], A.head[1], zc]; if (A.lying) { c[0] = A.chest[0]; c[1] = A.chest[1]; }
     const pos = [c[0] + dir[0] * d, c[1] + dir[1] * d, hz]; const look = [c[0] + (o.shift || 0) * rightOf(yawC + 180)[0] * span, c[1] + (o.shift || 0) * rightOf(yawC + 180)[1] * span, zc - (o.headroom || 0) * span];
@@ -61,6 +61,6 @@ export const CAM = {
 };
 // apply a spec to a THREE camera
 export function aimCamera(cam, spec, aspect) { cam.up.set(0, 0, 1); cam.position.set(...spec.pos); cam.lookAt(...spec.look); if (spec.roll) cam.rotateZ(spec.roll * D2R);
-  cam.fov = fovOf(spec.mm || 35); cam.aspect = aspect; const far = spec.far || 400000; cam.near = spec.near || clamp(V.dist(spec.pos, spec.look) * 0.02, 2, 40); cam.far = far; cam.updateProjectionMatrix(); }
+  cam.fov = fovOf(spec.mm || 35); cam.aspect = aspect; const far = spec.far || 400000; cam.near = spec.near || clamp(V.dist(spec.pos, spec.look) * 0.02, 2, 40); cam.far = far; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }
 // the focus distance of a dof spec
 export function focusDist(W, cam, dof, f) { if (!dof) return null; const p = typeof dof.focus === "number" ? null : targetPoint(W, dof.focus, f); const d = p ? cam.position.distanceTo(new THREE.Vector3(...p)) : dof.focus; return { focus: d, far: dof.far ?? dof.px ?? 6, near: dof.near ?? dof.far ?? dof.px ?? 6 }; }
