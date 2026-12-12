@@ -161,9 +161,16 @@ KIT.def("auto", { label: "auto-rickshaw (3 passengers)", size: [134, 262, 180], 
     for (let i = 0; i <= NS; i++) { const t = i / NS, P = prof.getPointAt(t), Tg = prof.getTangentAt(t), ny = Tg.z, nz = -Tg.y, nl = Math.hypot(ny, nz) || 1, nY = ny / nl, nZ = nz / nl, r = [], off = (b) => [P.y + nY * b, P.z + nZ * b], valance = i < NS - 3 ? 10 : 2;
       r.push([-HW + 1, ...off(-valance)]); for (let j = 0; j <= 14; j++) { const x = -HW + (2 * HW * j) / 14, b = 5 * (1 - Math.pow(x / HW, 4)); r.push([x, ...off(b)]); } r.push([HW - 1, ...off(-valance)]);
       rings.push(r.map((q) => [q[0], q[1], q[2]])); }
-    K.m(loft(rings, { closedRing: false }), dbl(hood), { name: "hood" }); K.m(box(136, 6, 3, { r: 1 }), trim, { at: [0, 70, 172] });
+    // the rear window is a real opening in the canvas filled with clear PVC sheet: see out from the bench, see in from behind
+    const hg = loft(rings, { closedRing: false }), HP = hg.attributes.position, HI = hg.index.array, keep = [], win = [];
+    for (let i = 0; i < HI.length; i += 6) { let cx = 0, cy = 0, cz = 0; for (let k = 0; k < 6; k++) { cx += HP.getX(HI[i + k]) / 6; cy += HP.getY(HI[i + k]) / 6; cz += HP.getZ(HI[i + k]) / 6; } // whole quads (6 indices), straight edges
+      (cy < -118 && Math.abs(cx) < 34 && cz > 110 && cz < 146 ? win : keep).push(...HI.slice(i, i + 6)); }
+    const cg = hg.clone(); cg.setIndex(keep); const wg = hg.clone(); wg.setIndex(win); wg.computeVertexNormals();
+    K.m(cg, dbl(hood), { name: "hood" }); K.m(wg, glass(MAT.glassTint, { opacity: 0.18, side: "double" }), { name: "rearWindow" });
+    { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const j of win) { x0 = Math.min(x0, HP.getX(j)); x1 = Math.max(x1, HP.getX(j)); z0 = Math.min(z0, HP.getZ(j)); z1 = Math.max(z1, HP.getZ(j)); }
+      const yOn = (x, z) => { let best = null, bd = 1e9; for (let j = 0; j < HP.count; j++) { const d = Math.abs(HP.getX(j) - x) + Math.abs(HP.getZ(j) - z) + (HP.getY(j) > -110 ? 1e6 : 0); if (d < bd) { bd = d; best = HP.getY(j); } } return best - 0.6; };
+      const fr = []; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) fr.push([x, yOn(x, z), z]); K.m(polyTube(fr, 1.4, true), trim, { name: "rearWindowFrame" }); } K.m(box(136, 6, 3, { r: 1 }), trim, { at: [0, 70, 172] });
     for (const z of [178, 130]) { const tt = z > 150 ? 0.55 : 0.9; if (z < 150) continue; const P = prof.getPointAt(tt); K.m(box(130, 1.4, 1.4), trim, { at: [0, P.y + (z > 150 ? 0 : 2), P.z - 3] }); }
-    const rw = [[-30, -136.9, 114], [30, -136.9, 114], [26, -136.7, 138], [-26, -136.7, 138]]; K.m(quad(rw[1], rw[0], rw[3], rw[2]), toon("#26313a", { side: "double" })); K.m(polyTube(rw, 1.1, true), trim);
     K.anchor("outL", { at: [-110, -45, 0], yaw: 90 }); K.anchor("outR", { at: [110, -45, 0], yaw: -90 }); K.anchor("outDriver", { at: [100, 20, 0], yaw: -90 });
     K.box([0, 90, 80], [40, 40, 36]); K.box([0, -106, 72], [60, 26, 32]); K.box([0, -5, 36], [56, 60, 3]); K.box([0, -30, 177], [66, 100, 4]); K.box([0, -58, 52], [58, 22, 10]); },
   apply: vehApply });

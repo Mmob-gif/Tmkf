@@ -29,7 +29,7 @@ import { HANDPOSE, lerpHand, handRestFrame } from "../char/hands.js";
 import { frameQ } from "../char/rig.js";
 import { makeGait } from "../motion/gait.js";
 import { standPose, sitPose, liePose, squatPose, kneelPose, standSpotFor, blendPose, bump, angD, basisQ, yawQ } from "../motion/poses.js";
-import { makeStream, setStream } from "../kits/equipment.js";
+import { tube, sphere } from "../core/geo.js";
 
 export const WORLDS = {};
 const FPS = 30;
@@ -108,10 +108,25 @@ export function WORLD(o = {}) {
 
 // ---------------------------------------------------------------- effects: liquid streams, dust, footprints, mist
 function updFx(W, fx, f) { const o = fx.o;
-  if (!fx.obj) { if (fx.kind === "stream") { fx.obj = makeStream({ col: o.col || "#a06a2a", r: o.r || 0.9, n: 24 }); W.scene.add(fx.obj); } else return; }
+  if (!fx.obj) { if (fx.kind === "stream") { fx.obj = fxStream(o); W.scene.add(fx.obj); } else return; }
   const on = f >= fx.f0 && f <= fx.f1; fx.obj.visible = on; if (!on) return;
   if (fx.kind === "stream") { let from = o.from; if (o.kit) { const k = W.kits[o.kit]; from = k.inst.toWorld(o.mouth || [0, 0, 26]); }
-    const t = clamp((f - fx.f0) / 6) * clamp((fx.f1 - f) / 6); setStream(fx.obj, from, o.to, { flow: t, f }); }
+    const t = clamp((f - fx.f0) / 6) * clamp((fx.f1 - f) / 6); setFxStream(fx.obj, from, o.to, t, f); }
+}
+// a poured liquid: leaves the mouth almost level, falls on a parabola to the target, thins as it falls, splashes and puddles there
+function fxStream(o) { const g = G("stream"), mat = toon(o.col || "#a06a2a", { opacity: 0.88, depthWrite: true });
+  const core = new THREE.Mesh(new THREE.BufferGeometry(), mat); core.castShadow = false; g.add(core);
+  const splash = new THREE.Mesh(sphere(1, { seg: 16, rows: 6 }).scale(1, 1, 0.25), mat); g.add(splash);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 24), toon(o.col || "#a06a2a", { opacity: 0.7, polyOffset: 2 })); g.add(pool);
+  const drops = []; for (let i = 0; i < 10; i++) { const d = new THREE.Mesh(sphere(1, { seg: 6, rows: 4 }), mat); g.add(d); drops.push(d); }
+  g.userData = { o, core, splash, pool, drops, t0: null }; return g; }
+function setFxStream(g, from, to, flow, f) { const U = g.userData, o = U.o, r = (o.r || 0.9) * lerp(0.4, 1, flow); g.visible = flow > 0.02; if (!g.visible) return;
+  if (U.t0 == null) U.t0 = f; const pts = [];
+  for (let i = 0; i <= 16; i++) { const t = i / 16, w = Math.sin(f * 0.9 + t * 9) * 0.35 * t; pts.push([lerp(from[0], to[0], Math.sqrt(t)) + w, lerp(from[1], to[1], Math.sqrt(t)) + w * 0.6, lerp(from[2], to[2], t)]); }
+  U.core.geometry.dispose(); U.core.geometry = tube(pts, (t) => r * (1 - 0.45 * t), { rseg: 7, tseg: 24 });
+  const k = 1 + 0.25 * Math.sin(f * 1.7); U.splash.position.set(to[0], to[1], to[2] + 0.4); U.splash.scale.set(r * 3.2 * k, r * 3.2 * k, r * 2.2);
+  const age = clamp((f - U.t0) / 50); U.pool.position.set(to[0], to[1], to[2] + 0.15); U.pool.scale.setScalar(2 + 14 * age);
+  U.drops.forEach((d, i) => { const ph = ((f * 0.11 + i * 0.37) % 1), a = i * 2.4; d.position.set(to[0] + Math.cos(a) * ph * 9, to[1] + Math.sin(a) * ph * 9, to[2] + 7 * ph * (1 - ph) * 4); d.scale.setScalar(r * 0.5 * (1 - ph)); });
 }
 
 // ---------------------------------------------------------------- the actor: body segments (postures), hand actions, face
