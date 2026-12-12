@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../fonts.css"></head><body style="margin:0;background:#222">
+<canvas id="sheet"></canvas>
+<script type="importmap">{"imports":{"three":"../lib/three.module.js"}}</script>
+<script type="module">
+// object sheet: every kit from 4 sides (the recognisability check). ?kinds=chair,desk&views=30,120,210,300&st={"open":1}&env=day&el=18
+import * as THREE from "three";
+import { initRenderer, draw, CFG } from "../core/render.js";
+import { buildEnv } from "../core/env.js";
+import { box, mesh } from "../core/geo.js";
+import { toon, FONT } from "../core/mat.js";
+import { fwdOf } from "../core/util.js";
+import { KIT, makeKit } from "../kits/kit.js";
+import "../kits/all.js";
+const q = new URLSearchParams(location.search);
+const kinds = (q.get("kinds") || KIT.list().join(",")).split(","); const views = (q.get("views") || "30,120,210,300").split(",").map(Number);
+const st = q.get("st") ? JSON.parse(q.get("st")) : null, el = Number(q.get("el") ?? 16);
+initRenderer();
+const scene = new THREE.Scene(); const env = buildEnv(scene, q.get("env") || "day", { noRidges: true });
+const ground = mesh(box(40000, 40000, 2, { base: false }), toon("#b9b2a2"), { at: [0, 0, -1] }); scene.add(ground);
+const cam = new THREE.PerspectiveCamera(30, CFG.W / CFG.H, 2, 400000);
+const tileW = Number(q.get("tw") || 400), tileH = Number(q.get("th") || 320); const sheet = document.getElementById("sheet"); sheet.width = tileW * views.length; sheet.height = tileH * kinds.length; const sx = sheet.getContext("2d");
+for (let ki = 0; ki < kinds.length; ki++) {
+  const k = makeKit(kinds[ki], { id: kinds[ki] }); if (st) k.set(st, 20); else k.update(20); const pl = k.def.place, lift = pl === "hang" ? (k.def.size?.[2] || 40) + 30 : pl === "wall" ? 160 : 0; k.place([0, 0, lift]); scene.add(k.group);
+  const bb = new THREE.Box3().setFromObject(k.group); let back = null;
+  if (pl === "hang") { back = mesh(box(Math.max(60, bb.max.x - bb.min.x + 40), 14, 10), toon("#8a6a48"), { at: [0, 0, lift + 5] }); scene.add(back); }
+  if (pl === "wall") { back = mesh(box(Math.max(200, (bb.max.x - bb.min.x) * 1.8), 12, lift + 80, { base: true }), toon("#d8cdb4"), { at: [0, -6, 0] }); scene.add(back); }
+  const c = bb.getCenter(new THREE.Vector3()), s = bb.getSize(new THREE.Vector3()); const R = Math.max(s.x, s.y, s.z * 1.1) * 0.62 + 5;
+  env.fitShadow([c.x, c.y, 0], R * 2);
+  views.forEach((ang, vi) => { const f = fwdOf(ang), d = R * 3.6; cam.position.set(c.x + f[0] * d, c.y + f[1] * d, c.z + d * Math.sin(el * Math.PI / 180)); cam.up.set(0, 0, 1); cam.lookAt(c.x, c.y, c.z);
+    cam.fov = 2 * Math.atan((R * 1.15) / d) * 180 / Math.PI; cam.aspect = CFG.W / CFG.H; cam.updateProjectionMatrix(); cam.near = Math.max(1, d - R * 3); cam.far = d + R * 40; cam.updateProjectionMatrix();
+    draw(scene, cam, { ink: true }); const out = document.getElementById("c"); const cw = CFG.H * tileW / tileH; sx.drawImage(out, (CFG.W - cw) / 2, 0, cw, CFG.H, vi * tileW, ki * tileH, tileW, tileH); });
+  sx.fillStyle = "rgba(0,0,0,0.55)"; sx.fillRect(0, ki * tileH, 360, 28); sx.fillStyle = "#fff"; sx.font = `600 18px ${FONT}`; sx.fillText(kinds[ki] + " - " + (k.def.label || ""), 8, ki * tileH + 20);
+  scene.remove(k.group); if (back) scene.remove(back);
+}
+window.done = true;
+</script></body></html>

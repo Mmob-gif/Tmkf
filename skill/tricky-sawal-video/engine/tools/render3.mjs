@@ -34,18 +34,18 @@ try {
     const url = await el.evaluate((c) => c.toDataURL("image/png")); fs.writeFileSync(a2, Buffer.from(url.split(",")[1], "base64")); console.log("wrote", a2, dims.join("x"));
   } else if (mode === "frames") {
     const frames = parse(a2); fs.mkdirSync(a1, { recursive: true });
-    await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForFunction("window.ready === true || window.failed", null, { timeout: T });
+    await page.goto(`http://127.0.0.1:${port}/${process.env.PAGE || "index.html"}`); await page.waitForFunction("window.ready === true || window.failed", null, { timeout: T });
     const t0 = Date.now(); let n = 0;
     for (const f of frames) { const file = path.join(a1, `f${String(f).padStart(4, "0")}.jpg`); if (process.env.RESUME && fs.existsSync(file) && fs.statSync(file).size > 1000) continue;
       const url = await page.evaluate((f) => window.renderFrame(f), f); fs.writeFileSync(file, Buffer.from(url.split(",")[1], "base64")); n++;
       if (n % 20 === 0 || frames.length < 40) console.log(`frame ${f} (${n} done, ${((Date.now() - t0) / n / 1000).toFixed(2)} s/frame)`); }
     console.log(`DONE ${n} frames in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   } else if (mode === "qa") {
-    await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForFunction("window.ready === true || window.failed", null, { timeout: T });
+    await page.goto(`http://127.0.0.1:${port}/${process.env.PAGE || "index.html"}`); await page.waitForFunction("window.ready === true || window.failed", null, { timeout: T });
     const rep = await page.evaluate((fr) => window.runQA(fr), a2 ? parse(a2) : null); fs.writeFileSync(a1, JSON.stringify(rep, null, 1));
     console.log(`QA: ${rep.errors.length} errors, ${rep.warnings.length} warnings -> ${a1}`); for (const e of rep.errors.slice(0, 60)) console.log("ERROR", e); for (const w of rep.warnings.slice(0, 40)) console.log("WARN ", w);
   } else if (mode === "cues") {
-    await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForFunction("window.ready === true || window.failed", null, { timeout: T });
+    await page.goto(`http://127.0.0.1:${port}/${process.env.PAGE || "index.html"}`); await page.waitForFunction("window.ready === true || window.failed", null, { timeout: T });
     const cues = await page.evaluate(() => window.exportCues()); fs.writeFileSync(a1, JSON.stringify(cues, null, 1)); console.log(`wrote ${cues.length} cues`);
   } else console.log("modes: page | frames | qa | cues");
 } finally { await browser.close(); server.close(); }

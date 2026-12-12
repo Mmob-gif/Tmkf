@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../fonts.css"></head><body style="margin:0;background:#222">
+<canvas id="sheet"></canvas>
+<script type="importmap">{"imports":{"three":"../lib/three.module.js"}}</script>
+<script type="module">
+// gait test: ?who=kabir&mode=walk|run&speed=&tiles=8&row=side,front  -> a filmstrip over one stride at cruise speed, with the
+// footprints drawn on the ground (a locked foot sits exactly on its print). renderFrame(f) for a video check (render3 frames).
+import * as THREE from "three";
+import { initRenderer, draw, CFG, jpeg } from "../core/render.js";
+import { buildEnv } from "../core/env.js";
+import { buildPerson } from "../char/person.js";
+import { testCast } from "./cast.js";
+import { box, mesh, cyl } from "../core/geo.js";
+import { toon } from "../core/mat.js";
+import { fwdOf, V, PATH } from "../core/util.js";
+import { makeGait } from "../motion/gait.js";
+const q = new URLSearchParams(location.search); const who = q.get("who") || "kabir", mode = q.get("mode") || "walk";
+initRenderer();
+const scene = new THREE.Scene(); const env = buildEnv(scene, "day", { noRidges: true });
+scene.add(mesh(box(8000, 2000, 2, { base: false }), toon("#c4bba8"), { at: [2000, 0, -1] }));
+for (let x = -1000; x < 5000; x += 100) scene.add(mesh(box(2, 300, 0.4, { base: false }), toon("#a39a88"), { at: [x, 0, 0.05] }));
+const P = buildPerson(testCast()[who]); scene.add(P.group);
+const path = PATH([[0, 0], [Number(q.get("len") || 900), 0]]);
+const G = makeGait(P.C, path, 10, { mode, speed: q.get("speed") ? Number(q.get("speed")) : undefined });
+for (const pr of G.prints) { const m = mesh(cyl(4, 4, 0.3, { seg: 12 }), toon(pr.s === "R" ? "#c0392b" : "#2c64c0"), { at: [pr.pos[0], pr.pos[1], 0.2] }); scene.add(m); }
+console.log("gait", JSON.stringify({ v: G.g.v, cad: G.g.cad.toFixed(1), step: G.g.step.toFixed(1), f1: G.f1, prints: G.prints.length }));
+const cam = new THREE.PerspectiveCamera(30, CFG.W / CFG.H, 5, 200000);
+const pose = (f) => { const g = G.at(f); P.pose(Object.assign({ wear: {}, hands: { R: "relaxed", L: "relaxed" } }, g), f); return g; };
+window.renderFrame = (f) => { const g = pose(f); const H = P.M.H; env.fitShadow(g.root, 400);
+  const view = q.get("view") || "side"; const d = H * 4;
+  if (view === "side") { cam.position.set(g.root[0], -d, H * 0.55); cam.lookAt(g.root[0], 0, H * 0.48); } else { cam.position.set(g.root[0] + d * 0.8, -d * 0.6, H * 0.6); cam.lookAt(g.root[0], 0, H * 0.48); }
+  cam.up.set(0, 0, 1); cam.fov = 26; cam.aspect = CFG.W / CFG.H; cam.updateProjectionMatrix(); draw(scene, cam, { ink: true }); return jpeg(); };
+window.ready = true;
+// filmstrip over one stride in the middle of the walk, fixed camera per tile (follows the pelvis x)
+const tiles = Number(q.get("tiles") || 8), rows = (q.get("rows") || "side,front").split(",");
+const stride = 2 * G.g.step / (G.g.v / 30); const fm = Math.round((10 + G.f1) / 2 - stride / 2);
+const tileW = 300, tileH = 520; const sheet = document.getElementById("sheet"); sheet.width = tileW * tiles; sheet.height = tileH * rows.length; const sx = sheet.getContext("2d");
+if (!q.get("video")) rows.forEach((row, ri) => { for (let i = 0; i < tiles; i++) { const f = fm + (i * stride) / tiles; const g = pose(f); const H = P.M.H; env.fitShadow(g.root, 300);
+  const d = H * 5; if (row === "side") cam.position.set(g.root[0], -d, H * 0.5); else cam.position.set(g.root[0] + d * 0.75, -d * 0.66, H * 0.62);
+  cam.up.set(0, 0, 1); cam.lookAt(g.root[0], 0, H * 0.5); cam.fov = 2 * Math.atan((H * 1.15 / 2) / d) * 180 / Math.PI; cam.aspect = CFG.W / CFG.H; cam.updateProjectionMatrix();
+  draw(scene, cam, { ink: true }); const out = document.getElementById("c"); const cw = CFG.H * tileW / tileH; sx.drawImage(out, (CFG.W - cw) / 2, 0, cw, CFG.H, i * tileW, ri * tileH, tileW, tileH);
+  sx.fillStyle = "#fff"; sx.font = "16px sans-serif"; sx.fillText("ph " + g.phase.toFixed(2), i * tileW + 8, ri * tileH + 22); } });
+window.done = true;
+</script></body></html>

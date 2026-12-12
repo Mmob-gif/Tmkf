@@ -9,7 +9,7 @@ import { G, mesh } from "../core/geo.js";
 import { toon } from "../core/mat.js";
 import { V, D2R, clamp, lerp, fwdOf, rightOf, yawOf } from "../core/util.js";
 import { proportions, buildSkeleton, frameQ, deltaQ, ik2, qYPR } from "./rig.js";
-import { bodyMeshes, footGeo, headGeo, earGeo, noseGeo, skinned, autoSkin, rigidSkin, torsoAt, torsoPoint, armRadius } from "./body.js";
+import { bodyMeshes, footGeo, headGeo, earGeo, noseGeo, skinned, autoSkin, rigidSkin, torsoAt, torsoPoint, armRadius, legRadius } from "./body.js";
 import { addFingerBones, handGeos, HANDPOSE, applyHand, lerpHand, handRestFrame, solveGrip, restToObj, primToHandRest, gripHandFrame } from "./hands.js";
 import { buildWardrobe } from "./wardrobe.js";
 import { buildHair } from "./hair.js";
@@ -54,7 +54,7 @@ function worldQ(bone) { bone.updateMatrixWorld(true); const q = new THREE.Quater
 function worldP(bone) { bone.updateMatrixWorld(true); const v = new THREE.Vector3(); bone.getWorldPosition(v); return [v.x, v.y, v.z]; }
 function setWorldQ(bone, qw) { const pq = worldQ(bone.parent); bone.quaternion.copy(pq.invert().multiply(qw)); bone.updateMatrixWorld(true); }
 const perp = (v, d) => { const p = V.sub(v, V.mul(d, V.dot(v, d))); return V.len(p) > 1e-4 ? V.norm(p) : null; };
-const rotYPR = (o) => qYPR(o?.twist || 0, o?.pitch || 0, o?.roll || 0);
+const rotYPR = (o) => qYPR(o?.twist || 0, -(o?.pitch || 0), o?.roll || 0); // body pitch + = bend FORWARD (qYPR pitch + tilts the front up)
 
 export function posePerson(Pn, P, f) {
   const { skel, M } = Pn, B = skel.bones, rest = skel.rest, yaw = P.yaw || 0;
@@ -62,8 +62,8 @@ export function posePerson(Pn, P, f) {
   B.pelvis.position.set(...P.root);
   const qYaw = qYPR(yaw, 0, 0); B.pelvis.quaternion.copy(qYaw.clone().multiply(rotYPR(P.pelvis)));
   const sp = P.spine || {}, br = Math.sin((f + Pn.C.seed) * 0.21) * (P.breath ?? 1) * 0.6;
-  B.spine.quaternion.copy(qYPR((sp.twist || 0) * 0.45, (sp.pitch || 0) * 0.5, (sp.roll || 0) * 0.5));
-  B.chest.quaternion.copy(qYPR((sp.twist || 0) * 0.55, (sp.pitch || 0) * 0.5 - br, (sp.roll || 0) * 0.5));
+  B.spine.quaternion.copy(qYPR((sp.twist || 0) * 0.45, -(sp.pitch || 0) * 0.5, (sp.roll || 0) * 0.5));
+  B.chest.quaternion.copy(qYPR((sp.twist || 0) * 0.55, -(sp.pitch || 0) * 0.5 - br, (sp.roll || 0) * 0.5));
   // neck + head, with look-at split 35 / 65 between them
   let nk = Object.assign({ pitch: 0, roll: 0, twist: 0 }, P.neck), hd = Object.assign({ pitch: 0, roll: 0, twist: 0 }, P.head);
   B.neck.quaternion.identity(); B.head.quaternion.identity(); Pn.group.updateMatrixWorld(true);
@@ -74,14 +74,15 @@ export function posePerson(Pn, P, f) {
     nk.twist += ty * 0.35 * w; nk.pitch += tp * 0.35 * w; hd.twist += ty * 0.65 * w; hd.pitch += tp * 0.65 * w;
     Pn.eyeTarget = P.look;
   } else Pn.eyeTarget = null;
-  B.neck.quaternion.copy(qYPR(nk.twist, nk.pitch, nk.roll)); B.head.quaternion.copy(qYPR(hd.twist, hd.pitch, hd.roll));
+  B.neck.quaternion.copy(qYPR(nk.twist, -nk.pitch, nk.roll)); B.head.quaternion.copy(qYPR(hd.twist, -hd.pitch, hd.roll));
   // clavicles (shrug / reach)
   for (const s of ["R", "L"]) { const c = (P.clav && P.clav[s]) || {}; const k = s === "R" ? 1 : -1; B["clav" + s].quaternion.copy(qYPR(-k * (c.fwd || 0), 0, k * -(c.up || 0))); }
   Pn.group.updateMatrixWorld(true);
   // arms
-  for (const s of ["R", "L"]) solveArm(Pn, P, s, f);
   // legs
   for (const s of ["R", "L"]) solveLeg(Pn, P, s);
+  Pn.group.updateMatrixWorld(true);
+  for (const s of ["R", "L"]) solveArm(Pn, P, s, f);
   Pn.group.updateMatrixWorld(true);
   // hands: finger poses (grip results are already in P.hands[s] as finger curls)
   for (const s of ["R", "L"]) { const h = (P.hands && P.hands[s]) || "relaxed"; const hp = typeof h === "string" ? HANDPOSE[h] || HANDPOSE.relaxed : h; applyHand(skel, s, hp); }
@@ -89,6 +90,18 @@ export function posePerson(Pn, P, f) {
   for (const u of Pn.updaters) u(P, f);
   Pn.lastPose = P; Pn.lastF = f;
 }
+// body colliders for the arms: the legs (thigh + shin capsules, clothes included) and the torso (its own sections, in pelvis space)
+function legCaps(Pn) { const B = Pn.skel.bones, M = Pn.M, e = (Pn.legOuter || 0) + 0.4, out = [];
+  for (const s of ["R", "L"]) { const h = worldP(B["thigh" + s]), k = worldP(B["shin" + s]), a = worldP(B["foot" + s]); out.push([h, k, legRadius(M, 0.1) + e], [k, a, legRadius(M, 0.6) + e]); } return out; }
+function torsoLocal(Pn, p) { const B = Pn.skel.bones; B.pelvis.updateMatrixWorld(true); const rp = Pn.skel.rest.pelvis; const m = B.pelvis.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(-rp[0], -rp[1], -rp[2])); return { l: new THREE.Vector3(...p).applyMatrix4(m.clone().invert()), m }; }
+function bodyHit(Pn, p, r) { const M = Pn.M, H = M.H;
+  for (const [a, b, rr] of legCaps(Pn)) { const ab = V.sub(b, a), u = clamp(V.dot(V.sub(p, a), ab) / V.dot(ab, ab)), c = V.add(a, V.mul(ab, u)); if (V.dist(p, c) < rr + r) return true; }
+  const { l } = torsoLocal(Pn, p); if (l.z < 0.47 * H || l.z > 0.8 * H) return false; const q = torsoAt(M, l.z), dy = l.y - q.cy, a = Math.atan2(l.x, dy) / D2R, tp = torsoPoint(M, l.z, a, (Pn.neckEase || 0) * 0.8 + r), rt = Math.hypot(tp[0], tp[1] - q.cy); return Math.hypot(l.x, dy) < rt; }
+function bodyPush(Pn, p, r) { const M = Pn.M, H = M.H;
+  for (const [a, b, rr] of legCaps(Pn)) { const ab = V.sub(b, a), u = clamp(V.dot(V.sub(p, a), ab) / V.dot(ab, ab)), c = V.add(a, V.mul(ab, u)), d = V.sub(p, c), dl = V.len(d); if (dl < rr + r && dl > 1e-3) p = V.add(c, V.mul(d, (rr + r) / dl)); }
+  const { l, m } = torsoLocal(Pn, p); if (l.z < 0.47 * H || l.z > 0.8 * H) return p; const q = torsoAt(M, l.z), dy = l.y - q.cy, a = Math.atan2(l.x, dy) / D2R, tp = torsoPoint(M, l.z, a, (Pn.neckEase || 0) * 0.8 + r), rt = Math.hypot(tp[0], tp[1] - q.cy), rr = Math.hypot(l.x, dy);
+  if (rr >= rt || rr < 1e-3) return p; l.x *= rt / rr; l.y = q.cy + dy * rt / rr; l.applyMatrix4(m); return [l.x, l.y, l.z]; }
+export { bodyHit, bodyPush };
 // the smallest outward angle at which a hanging arm (sleeve included) clears the torso and its clothes - heavy bodies and coats
 // hold the arms further out, so a hand or sleeve never sinks into the body
 function hangSide(Pn) {
@@ -108,15 +121,18 @@ function solveArm(Pn, P, s, f) {
   if (!wrist) { // FK-ish default: arm hangs with a little bend (relaxed), or fk { fwd, side, elbow } in degrees
     const fk = A.fk || { fwd: 4, side: hangSide(Pn), elbow: 14 };
     const qb = worldQ(B.chest);
-    const down = new THREE.Vector3(0, 0, -1), fwdL = new THREE.Vector3(0, 1, 0), sideL = new THREE.Vector3(k, 0, 0);
-    // upper arm direction: down, rotated forward by fwd and out by side (in chest space)
-    let ua = down.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), (fk.fwd || 0) * D2R).applyAxisAngle(new THREE.Vector3(0, 1, 0), -k * (fk.side || 0) * D2R).applyQuaternion(qb);
-    const elb = V.add(sh, V.mul([ua.x, ua.y, ua.z], M.upArm));
-    // forearm: bends forward from the upper arm by `elbow` degrees, in the plane of the upper arm and the chest front
-    const fwdW = fwdL.clone().applyQuaternion(qb); const uav = [ua.x, ua.y, ua.z]; const n = perp([fwdW.x, fwdW.y, fwdW.z], uav) || fw;
-    const e = (fk.elbow ?? 14) * D2R; const fa = V.add(V.mul(uav, Math.cos(e)), V.mul(n, Math.sin(e)));
-    wrist = V.add(elb, V.mul(fa, M.foreArm)); pole = V.sub(V.mul(n, -1), [0, 0, 0.2]);
-  }
+    const down = new THREE.Vector3(0, 0, -1), fwdL = new THREE.Vector3(0, 1, 0);
+    const fwdW = fwdL.clone().applyQuaternion(qb);
+    const solve = (side) => { // upper arm: down, rotated forward by fwd and out by side (chest space); forearm bends forward by `elbow`
+      const ua = down.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), (fk.fwd || 0) * D2R).applyAxisAngle(new THREE.Vector3(0, 1, 0), -k * side * D2R).applyQuaternion(qb);
+      const uav = [ua.x, ua.y, ua.z], elb = V.add(sh, V.mul(uav, M.upArm)); const n = perp([fwdW.x, fwdW.y, fwdW.z], uav) || fw;
+      const e = (fk.elbow ?? 14) * D2R; const fa = V.add(V.mul(uav, Math.cos(e)), V.mul(n, Math.sin(e)));
+      return { elb, fa, n, wrist: V.add(elb, V.mul(fa, M.foreArm)) }; };
+    // never through the body or the legs: swing the arm out (a little at a time) until the forearm and hand are clear
+    let side = fk.side || 0, sol = solve(side);
+    if (!fk.free) for (let i = 0; i < 16; i++) { const pts = [V.lerp(sol.elb, sol.wrist, 0.5), sol.wrist, V.add(sol.wrist, V.mul(sol.fa, M.hand * 0.5))]; if (!pts.some((p) => bodyHit(Pn, p, M.H * 0.018))) break; side += 2; sol = solve(side); }
+    wrist = sol.wrist; pole = V.sub(V.mul(sol.n, -1), [0, 0, 0.2]);
+  } else if (!A.free) { wrist = bodyPush(Pn, wrist, M.H * 0.02); }
   pole = pole || V.norm(V.add(V.mul(fwdOf(yaw), -0.6), V.add(V.mul(rt, k * 0.55), [0, 0, -0.55]))); // elbows point back, out and down
   const r = ik2(sh, wrist, M.upArm, M.foreArm, pole); Pn.reach = Pn.reach || {}; Pn.reach[s] = r.reach ? 0 : r.short;
   // bone rotations: upper arm and forearm, with twist from the anterior hints
