@@ -144,7 +144,9 @@ ACT("pickup", (C, A, f, ctx) => {
   const u1 = sm(clamp(t / grabT)), u2 = sm(clamp((t - grabT - 0.08) / (1 - grabT - 0.08)));
   const tg = t < grabT + 0.08 ? from : V3.lerp(from, carry, u2), w = A.hold ? (t > 0 ? 1 : 0) : env3(f, A.f0, A.dur + (A.keep ?? 0), 8, 10);
   const pose = t < grabT * 0.7 ? "open" : A.pose || "grip";
-  const out = { w: Math.max(w, A.hold ? u1 : 0), arms: { [k]: { ik: V3.lerp(S.J["wr" + k], tg, t < grabT ? u1 : 1), hand: { pose, palm: A.palm, fwd: A.fwd } } }, look: t < grabT + 0.1 ? from : null };
+  let hand = { pose, palm: A.palm, fwd: A.fwd }; const pk = ctx.W && ctx.W.objs[A.prop] && ctx.W.objs[A.prop].kind;
+  let tgt = tg; if (pk && isRod(pk) && !A.palm) { const yw = yawTo(S.J.chest, from); hand = Object.assign(rodHand(yw, k), { pose }); tgt = V3.sub(tg, V3.add(V3.mul(hand.fwd, C.M.H * 0.032), V3.mul(hand.palm, C.M.H * 0.02))); }
+  const out = { w: Math.max(w, A.hold ? u1 : 0), arms: { [k]: { ik: V3.lerp(S.J["wr" + k], tgt, t < grabT ? u1 : 1), hand } }, look: t < grabT + 0.1 ? from : null };
   lowReach(C, S, tg, t < grabT + 0.25 ? 1 : 1 - u2, out); return out;
 });
 // put a held prop down at a world point (A.at) or on a surface anchor; the hand opens after contact and goes back
@@ -175,12 +177,19 @@ ACT("knock", (C, A, f, ctx) => { const S = ctx.base, k = A.hand || "R", w = env3
   const tt = f - A.f0 - 8, hit = tt >= 0 && tt < n * per ? Math.abs(Math.sin((tt / per) * Math.PI)) : 1, dir = V3.norm(V3.sub(A.at, S.J.chest)), tg = V3.sub(A.at, V3.mul(dir, 3 + 9 * hit));
   return { w, arms: { [k]: { ik: tg, hand: { pose: "knock", palm: [0, 0, -1], fwd: [0, 0, 1] } } }, look: A.at }; });
 // pour: hold a container above the target and tilt it (A.target = where the liquid lands). The liquid itself: FX.pour (scene.js).
-ACT("pour", (C, A, f, ctx) => { const S = ctx.base, k = A.hand || "R", M = C.M, w = env3(f, A.f0, A.dur, 12, 12), t = clamp((f - A.f0) / A.dur);
-  const over = V3.add(A.target, [0, 0, A.height ?? Math.max(35, S.J.pelvis[2] * 0.9)]), tilt = sm(clamp((t - 0.15) / 0.2)) * (A.tilt ?? 115) * (t > 0.85 ? 1 - sm((t - 0.85) / 0.15) : 1);
-  const toT = V3.norm(V3.sub(A.target, S.J.chest)), sd = V3.norm(V3.cross(toT, [0, 0, 1]));
-  const palm = V3.norm(rotAx(V3.mul(sd, sideX(k)), toT, 0)), fwd = V3.norm(rotAx([0, 0, 1], sd, -tilt * sideX(k) * 0.5));
-  const out = { w, arms: { [k]: { ik: V3.add(over, [0, 0, 8]), hand: { pose: "grip", twist: tilt * 0.6, palm, fwd } } }, look: A.target };
-  lowReach(C, S, over, w, out); return out; });
+ACT("pour", (C, A, f, ctx) => { const S = ctx.base, k = A.hand || "R", sx = sideX(k), w = env3(f, A.f0, A.dur, 12, 12), t = clamp((f - A.f0) / A.dur);
+  // the bottle is brought over the target, then tipped past horizontal (liquid only flows once the neck points down), then righted
+  const tilt = sm(clamp((t - 0.12) / 0.22)) * (A.tilt ?? 125) * (t > 0.85 ? 1 - sm((t - 0.85) / 0.15) : 1);
+  const over = V3.add(A.target, [0, 0, A.height ?? 55]);
+  const hd = V3.norm([A.target[0] - S.J.chest[0], A.target[1] - S.J.chest[1], 0]), rt = [hd[1], -hd[0], 0];
+  const rod = V3.add(V3.mul([0, 0, 1], Math.cos(tilt * D2R)), V3.mul(hd, Math.sin(tilt * D2R)));
+  const lat = V3.mul(rod, sx), p0 = V3.mul(rt, -sx), palm = V3.norm(V3.sub(p0, V3.mul(lat, V3.dot(p0, lat)))), hf = V3.cross(palm, lat);
+  const ik = V3.sub(V3.sub(V3.sub(over, V3.mul(hd, 18)), V3.mul(rod, 4)), V3.add(V3.mul(hf, C.M.H * 0.03), V3.mul(palm, C.M.H * 0.015)));
+  const out = { w, arms: { [k]: { ik, pole: [sx * 0.6, -0.4, -1], hand: { pose: "grip", palm, fwd: hf } } }, look: A.target };
+  lowReach(C, S, ik, w, out); return out; });
+// hand frame that holds an upright rod (bottle, glass, lantern, stick) straight up, palm towards the body's middle
+function rodHand(yaw, k, tiltFwd = 0) { const sx = sideX(k), fw = fwdOf(yaw), rt = rightOf(yaw); const rod = V3.norm(V3.add([0, 0, Math.cos(tiltFwd * D2R)], V3.mul(fw, Math.sin(tiltFwd * D2R)))), lat = V3.mul(rod, sx), p0 = V3.mul(rt, -sx), palm = V3.norm(V3.sub(p0, V3.mul(lat, V3.dot(p0, lat)))); return { pose: "grip", palm, fwd: V3.cross(palm, lat) }; }
+const isRod = (kind) => { const d = OBJDEF[kind]; const g0 = d && d.anchors && d.anchors.grip; return !!(g0 && g0.dir && Math.abs(g0.dir[2]) > 0.9); };
 // one finger to a point (apply paste / touch / press a button). A.at world point or (f, ctx) => point
 ACT("touch", (C, A, f, ctx) => { const S = ctx.base, k = A.hand || "R", w = env3(f, A.f0, A.dur, A.in ?? 10, A.out ?? 10), at = typeof A.at === "function" ? A.at(f, ctx) : A.at;
   const rub = A.rub ? Math.sin((f - A.f0) * 0.7) * 1.5 : 0, dir = V3.norm(V3.sub(at, S.J["sh" + k])), wr = V3.sub(at, V3.mul(dir, C.M.H * 0.085));
@@ -237,3 +246,37 @@ ACT("headTilt", (C, A, f) => ({ w: 1, head: { side: (A.deg ?? 14) * env3(f, A.f0
 ACT("flinch", (C, A, f) => { const e = env3(f, A.f0, A.dur, 3, 14); return { w: 1, spine: { bend: -8 * e }, head: { bend: -10 * e }, rootShift: V3.mul(fwdOf(A.yaw || 0), -6 * e) }; });
 ACT("tremble", (C, A, f) => { const e = env3(f, A.f0, A.dur, 6, 6); return { w: 1, head: { twist: (hash(f * 1.3) - 0.5) * 3 * e, side: (hash(f * 2.1) - 0.5) * 2 * e } }; });
 ACT("pose", (C, A, f, ctx) => Object.assign({ w: env3(f, A.f0, A.dur, A.in ?? 10, A.out ?? 10) }, A.fn(f, ctx))); // any custom arms / spine / head
+
+// lying down on a surface (cot, bench, floor). top = world point at the middle of the surface where the body lies,
+// yawBody = compass direction from the feet to the head, side: "back" | "R" (on the right side) | "L" | "front".
+// The body lies flat on the surface (gravity): nothing floats above it, nothing sinks into it. Knees bend a little when on a side,
+// the lower arm goes under the head as a pillow (o.armPillow), the upper arm rests on the hip / in front of the chest.
+function poseLie(C, top, yawBody, side = "back", f = 0, o = {}) {
+  const M = C.M, a = fwdOf(yawBody), up = [0, 0, 1];
+  let y, z = a; // body frame: z = towards the head, y = the way the front faces
+  if (side === "back") y = up; else if (side === "front") y = [0, 0, -1]; else { const r = V3.cross(a, up); y = side === "R" ? V3.mul(r, -1) : r; } // on the right side the front faces the sleeper's left... see below
+  if (side === "R") y = V3.cross(up, a); if (side === "L") y = V3.cross(a, up);
+  const x = V3.cross(y, z), R = [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+  const thick = side === "back" || side === "front" ? M.rings[1][3] * 0.95 : M.rings[1][2] * 0.9;
+  const breath = Math.sin(f * 0.06 + C.seed) * 0.25;
+  const root = V3.add(V3.add(top, V3.mul(a, (o.shift ?? 0.03) * M.H)), [0, 0, thick + breath]);
+  const P = { root, yaw: yawBody, R, spine: { bend: side === "back" ? 0 : 8, side: 0, twist: 0 }, neck: { bend: side === "back" ? -8 : 4 }, head: { side: side === "R" ? 8 : side === "L" ? -8 : 0 }, arms: {}, legs: {}, face: { expr: o.awake ? "neutral" : "sleepy", blink: o.awake ? 0 : 1 } };
+  const knee = side === "back" ? (o.knees ?? 6) : (o.knees ?? 35);
+  for (const s of ["R", "L"]) { const sx = s === "R" ? 1 : -1, hip = V3.add(root, T3.mv(R, [sx * M.hipX, 0, M.hipZ - M.pelvisZ]));
+    const legLen = M.thigh + M.shin, bendF = Math.sin(knee * D2R) * legLen * 0.5;
+    const ank = V3.add(hip, V3.add(V3.mul(a, -legLen * Math.cos(knee * D2R * 0.6)), V3.add(V3.mul(y, bendF), [0, 0, side === "back" ? -thick + M.ankleZ * 0.6 : (s === side ? -thick * 0.6 : thick * 0.3)])));
+    P.legs[s] = { ik: ank, pole: y, foot: { d: side === "back" ? V3.add(up, V3.mul(a, -0.3)) : V3.add(y, V3.mul(a, -0.2)), sole: V3.mul(a, -1) } }; }
+  const chest = V3.add(root, T3.mv(R, [0, 0, M.chestZ - M.pelvisZ])), headP = V3.add(root, T3.mv(R, [0, 0, M.headZ - M.pelvisZ]));
+  if (side === "back") { for (const s of ["R", "L"]) { const sx = s === "R" ? 1 : -1; P.arms[s] = { ik: V3.add(root, V3.add(T3.mv(R, [sx * M.H * 0.13, M.H * 0.02, M.H * 0.06]), [0, 0, 0])), pole: V3.add(T3.mv(R, [sx, 0, 0]), [0, 0, -0.5]), hand: { pose: "relax", palm: [0, 0, -1] } }; }
+    if (o.armOut) { const s = o.armOut, sx = s === "R" ? 1 : -1; P.arms[s] = { ik: V3.add(chest, V3.add(T3.mv(R, [sx * (M.ua + M.fa) * 0.92, 0, M.H * 0.06]), [0, 0, -thick * 0.4])), pole: [0, 0, -1], hand: { pose: "relax", palm: [0, 0, 1] } }; } }
+  else { const low = side, upS = side === "R" ? "L" : "R", sxl = low === "R" ? 1 : -1;
+    P.arms[low] = o.armPillow === false ? { ik: V3.add(chest, V3.add(V3.mul(y, M.H * 0.12), [0, 0, -thick * 0.6])), hand: { pose: "relax" } } : { ik: V3.add(headP, V3.add(V3.mul(a, M.H * 0.04), V3.add(V3.mul(y, M.H * 0.06), [0, 0, -M.r * 0.9]))), pole: V3.add(V3.mul(a, -0.3), [0, 0, -1]), hand: { pose: "relax", palm: [0, 0, 1] } }; void sxl;
+    P.arms[upS] = { ik: V3.add(root, V3.add(V3.mul(y, M.H * 0.09), V3.add(V3.mul(a, M.H * 0.03), [0, 0, thick * 0.2]))), pole: [0, 0, 1], hand: { pose: "relax", palm: [0, 0, -1] } }; }
+  return P;
+}
+// blend two poses (sitting down onto a cot then lying, getting up): roots, legs and arms (ik) are interpolated
+function lerpPose(A, B, u) { if (u <= 0) return A; if (u >= 1) return B; const P = Object.assign({}, B); P.root = V3.lerp(A.root, B.root, u); P.yaw = lerpAng(A.yaw || 0, B.yaw || 0, u);
+  if (A.R || B.R) { const ra = A.R || R_(A.yaw || 0, A.bend || 0, A.side || 0), rb = B.R || R_(B.yaw || 0, B.bend || 0, B.side || 0); const z = V3.norm(V3.lerp([ra[2], ra[5], ra[8]], [rb[2], rb[5], rb[8]], u)), y0 = V3.lerp([ra[1], ra[4], ra[7]], [rb[1], rb[4], rb[7]], u), y = V3.norm(V3.sub(y0, V3.mul(z, V3.dot(y0, z)))), x = V3.cross(y, z); P.R = [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]]; }
+  P.legs = {}; for (const s of ["R", "L"]) { const la = A.legs && A.legs[s], lb = B.legs && B.legs[s]; P.legs[s] = la && lb && la.ik && lb.ik ? Object.assign({}, lb, { ik: V3.lerp(la.ik, lb.ik, u) }) : lb; }
+  P.arms = {}; for (const s of ["R", "L"]) { const aa = A.arms && A.arms[s], ab = B.arms && B.arms[s]; P.arms[s] = aa && ab && aa.ik && ab.ik ? Object.assign({}, ab, { ik: V3.lerp(aa.ik, ab.ik, u) }) : u < 0.5 ? aa : ab; }
+  P.spine = { bend: L((A.spine || {}).bend || 0, (B.spine || {}).bend || 0, u), side: 0, twist: 0 }; return P; }

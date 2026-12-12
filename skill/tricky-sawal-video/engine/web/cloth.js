@@ -51,6 +51,16 @@ function drapeTube(o) {
       ox += -s.u[1] * sw; oy += s.u[0] * sw; P[0] += ox; P[1] += oy; } }
   return strips;
 }
+// a person lying down: cloth lies ALONG the body (on a cot / the floor gravity presses it flat onto the body), so the drape is
+// solved in the body's own upright frame and mapped back to the world. Standing / sitting people drape in the world (true gravity).
+function bodyLying(S) { const R = S.F.pelvis.R; return R[8] < 0.6; }
+function drapeBody(S, C, o) {
+  if (!bodyLying(S)) return drapeTube(o);
+  const R = S.F.pelvis.R, t = S.F.pelvis.t, Rt = [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]], h = C.M.pelvisZ;
+  const toL = (p) => V3.add(T3.mv(Rt, V3.sub(p, t)), [0, 0, h]), toW = (p) => V3.add(T3.mv(R, V3.sub(p, [0, 0, h])), t);
+  const lo = Object.assign({}, o, { anchors: o.anchors.map(toL), cx: 0, cy: 0, caps: (o.caps || []).map(([a, b, ra, rb]) => [toL(a), toL(b), ra, rb]), boxes: [], vel: [0, 0, 0], folds: (o.folds ?? 1) * 0.5 });
+  return drapeTube(lo).map((st) => ({ pts: st.pts.map(toW), u: st.u }));
+}
 // draw a draped tube as a cloth surface: outside lit / dark by its folds, inside darker; hem line; panels where skip / slits say
 function drawDrape(strips, col, inner, o = {}) {
   const n = strips.length, faces = [], skip = o.skip || (() => false);
@@ -82,7 +92,7 @@ function clothParts(C, S, f) {
   // the seat / pelvis block (so a seated robe never goes through the chair seat)
   caps.push([V3.add(J.pelvis, [0, 0, -M.H * 0.04]), V3.add(J.pelvis, [0, 0, -M.H * 0.01]), M.rings[1][2] * 0.95, M.rings[1][2] * 0.95]);
   const flare = kind === "robe" ? 0.07 : kind === "dress" ? 0.12 : kind === "frock" ? 0.3 : kind === "coat" ? 0.05 : kind === "kurta" || kind === "kurti" ? 0.06 : C.bot.kind === "lehenga" ? 0.35 : 0.15;
-  const strips = drapeTube({ anchors, cx: J.pelvis[0], cy: J.pelvis[1], len, flare, caps, boxes: C.colliders || [], vel: P.vel, seed: C.seed, f, folds: kind === "robe" ? 1.2 : 1 });
+  const strips = drapeBody(S, C, { anchors, cx: J.pelvis[0], cy: J.pelvis[1], len, flare, caps, boxes: C.colliders || [], vel: P.vel, seed: C.seed, f, folds: kind === "robe" ? 1.2 : 1 });
   const N = anchors.length, front = N / 4;
   const openCoat = C.over && C.over.kind === "coat" ? null : kind === "coat" || top.open;
   const skip = openCoat ? (j) => Math.abs(((j - front + N) % N) - 0) < 1 || Math.abs(((j - front + N) % N) - N) < 1 : null;
@@ -97,7 +107,7 @@ function clothParts(C, S, f) {
   // the doctor's coat over a kurti: its own open tails over the kurti / pants
   if (C.over && C.over.kind === "coat") {
     const cAnch = rings[1].map((p) => { const c = J.pelvis; return [c[0] + (p[0] - c[0]) * 1.08, c[1] + (p[1] - c[1]) * 1.08, p[2] + 2]; });
-    const cs = drapeTube({ anchors: cAnch, cx: J.pelvis[0], cy: J.pelvis[1], len: C.over.len || M.H * 0.27, flare: 0.05, caps: caps.concat(strips.length ? [] : []), boxes: C.colliders || [], vel: P.vel, seed: C.seed + 4, f, folds: 0.6 });
+    const cs = drapeBody(S, C, { anchors: cAnch, cx: J.pelvis[0], cy: J.pelvis[1], len: C.over.len || M.H * 0.27, flare: 0.05, caps: caps.concat(strips.length ? [] : []), boxes: C.colliders || [], vel: P.vel, seed: C.seed + 4, f, folds: 0.6 });
     const sk = (j) => { const d = ((j - front) % N + N) % N; return d === 0 || d === N - 1; };
     out.push({ d: pd + 5, draw: () => drawDrape(cs, C.over.col, "#d8dde0", { skip: (j) => sk(j) || CAM.depth(cs[j].pts[1]) < pd }), tag: "coatBack" });
     out.push({ d: pd - 7, draw: () => drawDrape(cs, C.over.col, "#d8dde0", { skip: (j) => sk(j) || CAM.depth(cs[j].pts[1]) >= pd }), tag: "coatFront" });
@@ -127,17 +137,17 @@ function overParts(C, S, f) {
     // two front tails hanging from the shoulders (shawl) / one long tail over the left shoulder (dupatta)
     const tails = o.kind === "shawl" ? [front - 2.4, front + 2.4] : [front + 2.4];
     for (const ti of tails) { const i0 = ((Math.round(ti) % N) + N) % N, root = sc(rings[5][i0], 1.1), side = V3.norm(V3.sub(rings[5][i0], J.chest));
-      const pts = [root]; let p = root; const seg = M.H * 0.045; for (let i = 0; i < 8; i++) { let q = V3.add(p, [0, 0, -seg]); q = V3.add(q, V3.mul(P.vel || [0, 0, 0], -0.4 * i / 8)); // keep outside the torso
+      const pts = [root]; let p = root; const seg = M.H * 0.045; const down = bodyLying(S) ? V3.mul(V3.norm(V3.sub(J.neck, J.pelvis)), -1) : [0, 0, -1]; for (let i = 0; i < 8; i++) { let q = V3.add(p, V3.mul(down, seg)); q = V3.add(q, V3.mul(P.vel || [0, 0, 0], -0.4 * i / 8)); // keep outside the torso
         const ax = V3.norm(V3.sub(J.neck, J.waist)), rel = V3.sub(q, J.waist), al = V3.dot(rel, ax), rad = V3.sub(rel, V3.mul(ax, al)), rl = V3.len(rad), lim = (al > 0 ? M.rings[3][3] : M.rings[2][3] * 1.2) + 2.5;
         if (al > -8 && rl < lim + 4) q = V3.add(J.waist, V3.add(V3.mul(ax, al), V3.mul(V3.norm(rad), lim + 4))); pts.push(q); p = q; }
-      const wv = V3.norm(V3.cross(side, [0, 0, 1])), hw = M.H * 0.05;
+      const wv = V3.norm(V3.cross(side, bodyLying(S) ? V3.norm(V3.sub(J.neck, J.pelvis)) : [0, 0, 1])), hw = M.H * 0.05;
       out.push({ d: CAM.depth(pts[4]) - 2, draw: () => { for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], qd = [V3.add(a, V3.mul(wv, -hw)), V3.add(a, V3.mul(wv, hw)), V3.add(b, V3.mul(wv, hw)), V3.add(b, V3.mul(wv, -hw))]; drawQuad(qd, col, { both: true, tones: 2 }); } line3(V3.add(pts[pts.length - 1], V3.mul(wv, -hw)), V3.add(pts[pts.length - 1], V3.mul(wv, hw)), 1.2, shade(col, -0.25)); }, tag: "tail" });
     }
   }
   if (o.kind === "cape") {
     const anchors = []; for (let i = 0; i < N; i++) { const d = (((i - (front + N / 2)) % N) + N) % N; if (d <= 5 || d >= N - 5) anchors.push(sc(rings[5][i], 1.08)); }
     const caps = [[J.waist, J.chest, M.rings[3][2] * 1.02, M.rings[4][2] * 1.04]]; for (const s of ["R", "L"]) caps.push([J["hip" + s], J["kn" + s], M.rTH[0], M.rTH[1]]);
-    const st = drapeTube({ anchors, cx: J.chest[0], cy: J.chest[1], len: o.len || M.H * 0.55, flare: 0.12, caps, vel: P.vel, seed: C.seed + 9, f, folds: 1.3 });
+    const st = drapeBody(S, C, { anchors, cx: J.chest[0], cy: J.chest[1], len: o.len || M.H * 0.55, flare: 0.12, caps, vel: P.vel, seed: C.seed + 9, f, folds: 1.3 });
     out.push({ d: CAM.depth(J.chest) + 8, draw: () => drawDrape(st, col, shade(col, -0.2), { skip: (j) => j === st.length - 1 }), tag: "cape" });
   }
   return out;

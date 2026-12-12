@@ -229,7 +229,7 @@ function hairVolumes(C, S, f) {
     for (let i = 1; i <= n; i++) { const k = i / n;
       let g2 = V3.norm(V3.add(V3.mul(d, 1 - k * 0.6), V3.add([0, 0, -k * 0.9], V3.add(V3.mul(vel, -0.06 * k), V3.mul(wind, 0.5 * k)))));
       g2 = V3.norm(V3.add(g2, [Math.sin(f * 0.07 + seed + i) * 0.04 * k, Math.cos(f * 0.06 + seed * 2 + i) * 0.04 * k, 0]));
-      let q = V3.add(p, V3.mul(g2, seg));
+      let q = V3.add(p, V3.mul(g2, seg)); if (C.supportZ != null && q[2] < C.supportZ + 1) q[2] = C.supportZ + 1; // hair lies on what the head rests on (cot, floor), never through it
       // keep hair outside the upper body (a cylinder around the spine)
       const ax = V3.norm(V3.sub(J.neck, J.waist)), rel = V3.sub(q, J.waist), along = V3.dot(rel, ax), radial = V3.sub(rel, V3.mul(ax, along)), rl = V3.len(radial);
       if (along > -5 && along < V3.dist(J.neck, J.waist) + 8 && rl < bodyR) q = V3.add(J.waist, V3.add(V3.mul(ax, along), V3.mul(V3.norm(radial), bodyR)));

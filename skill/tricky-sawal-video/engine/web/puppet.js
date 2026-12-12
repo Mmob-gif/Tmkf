@@ -79,7 +79,7 @@ function rotAx(v, k, deg) { const t = deg * D2R, c = Math.cos(t), s = Math.sin(t
 
 function solvePerson(C, P) {
   const M = C.M, J = {}, F = {};
-  const yaw = P.yaw || 0, Rp = R_(yaw, P.bend || 0, P.side || 0); F.pelvis = { R: Rp, t: P.root.slice() };
+  const yaw = P.yaw || 0, Rp = P.R || R_(yaw, P.bend || 0, P.side || 0); /* P.R: explicit pelvis rotation (lying down) */ F.pelvis = { R: Rp, t: P.root.slice() };
   const sp = P.spine || {}, k1 = 0.45, k2 = 0.55;
   const Rw = T3.mm(Rp, R_((sp.twist || 0) * k1, (sp.bend || 0) * k1, (sp.side || 0) * k1)), Rc = T3.mm(Rw, R_((sp.twist || 0) * k2, (sp.bend || 0) * k2, (sp.side || 0) * k2));
   J.pelvis = P.root.slice();
@@ -131,9 +131,10 @@ function solvePerson(C, P) {
     else { const fk = Object.assign({ fwd: 0, side: 1.5, knee: 2 }, Lg.fk); const Rl = T3.mm(Rp, T3.mm(T3.rot(sx * (fk.twist || 0), fk.fwd, 0), T3.rot(0, 0, -sx * fk.side))); const d1 = T3.mv(Rl, [0, 0, -1]); K = V3.add(Hj, V3.mul(d1, M.thigh)); const d2 = rotAx(d1, T3.mv(Rl, [1, 0, 0]), -fk.knee); A = V3.add(K, V3.mul(d2, M.shin)); }
     J["kn" + s] = K; J["an" + s] = A;
     const ft = Object.assign({ yaw: yaw + sx * 6, pitch: 0 }, Lg.foot), fy = ft.yaw;
-    const fd = [Math.sin(fy * D2R) * Math.cos(ft.pitch * D2R), Math.cos(fy * D2R) * Math.cos(ft.pitch * D2R), Math.sin(ft.pitch * D2R)];
-    J["heel" + s] = V3.add(A, V3.add(V3.mul(fd, -0.035 * M.H), [0, 0, -M.ankleZ * 0.75]));
-    J["toe" + s] = V3.add(A, V3.add(V3.mul(fd, M.footL * 0.78), [0, 0, -M.ankleZ * 0.78 + Math.sin(ft.pitch * D2R) * 4]));
+    const fd = ft.d ? V3.norm(ft.d) : [Math.sin(fy * D2R) * Math.cos(ft.pitch * D2R), Math.cos(fy * D2R) * Math.cos(ft.pitch * D2R), Math.sin(ft.pitch * D2R)];
+    const sole = ft.sole ? V3.norm(ft.sole) : [0, 0, -1]; // direction from the ankle to the sole (down when standing)
+    J["heel" + s] = V3.add(A, V3.add(V3.mul(fd, -0.035 * M.H), V3.mul(sole, M.ankleZ * 0.75)));
+    J["toe" + s] = V3.add(A, V3.add(V3.mul(fd, M.footL * 0.78), V3.add(V3.mul(sole, M.ankleZ * 0.78), ft.d ? [0, 0, 0] : [0, 0, Math.sin(ft.pitch * D2R) * 4])));
     F["foot" + s] = { yaw: fy, pitch: ft.pitch, d: fd };
   }
   return { J, F, P, C };

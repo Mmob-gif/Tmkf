@@ -5,41 +5,34 @@
 <script src="puppet.js"></script><script src="face.js"></script><script src="cloth.js"></script><script src="motion.js"></script>
 <script src="scene.js"></script><script src="sets3d.js"></script><script src="film.js"></script><script src="cam.js"></script>
 <script>
-// TEST: roadside clinic at night. The highway runs east-west south of the clinic; the clinic door faces the road.
-const baba = PERSON({ id: "baba", gender: "m", age: "elder", height: 170, build: "thin", skin: "#c98e62", hair: { style: "jata", col: "#b8b0a2" }, beard: { kind: "long", col: "#efece6" },
-  top: { kind: "robe", col: "#d9832e" }, over: { kind: "shawl", col: "#b5562a" }, shoes: { kind: "bare" }, acc: ["mala"] });
-const nisha = PERSON({ id: "nisha", gender: "f", age: "adult", height: 160, skin: "#e2ad85", hair: { style: "ponytail", col: "#2a1a14" }, top: { kind: "kurti", col: "#5aa0c8", sleeve: "long" }, bottom: { kind: "pants", col: "#2f3550" }, over: { kind: "coat", col: "#f4f4f0" }, acc: ["stethoscope", "earrings", "watch"] });
-baba.wear = { bandageOn: true, wound: true, fresh: true };
-const Wd = WORLD({ id: "clinic", light: { key: [-0.3, 0.5, 0.8], amb: { col: "#3a4a7a", a: 0.28 } }, floor: "tiles" });
-SET3(Wd, { sky: "night", horizon: { kind: "hills" }, ground: { col: "#6f6450" },
-  roads: [{ from: [-3000, -800], to: [3000, -800], width: 700, shoulder: 200 }],
-  rooms: [{ id: "clinic", x0: -250, y0: -200, x1: 250, y1: 200, h: 290, wall: { col: "#dfe6dc", out: "#c9c1ad" }, floor: { col: "#cfc6b4", tex: TEX.tiles("#d6cfbf", "#c8c0ae", 10) },
-    openings: [{ wall: "S", at: 60, w: 100, z0: 0, z1: 212 }, { wall: "S", at: 330, w: 100, z0: 95, z1: 195 }], sign: { wall: "S", text: "क्लिनिक", at: 250, z: 225, w: 200, h: 50, bg: "#f4efe2", col: "#c0392b" } }] });
-Wd.obj("door", "door", { at: [-140, -207, 0], yaw: 0, st: { open: 1, swing: 1 } });
-Wd.obj("win", "window", { at: [130, -207, 95], yaw: 0, wall: true });
-Wd.obj("desk", "desk", { at: [40, 40, 0], yaw: 180 });
-Wd.obj("nchair", "chair", { at: [50, 102, 0], yaw: 180 });
-Wd.obj("vchair", "chair", { at: [40, -62, 0], yaw: 0 });
-Wd.obj("phone", "phone", { on: ["desk", "phoneSpot"], yaw: 20, st: { screen: "off" } });
-Wd.obj("tube", "tubelight", { at: [0, 192, 240], yaw: 180, wall: true });
-Wd.obj("shelf", "shelf", { at: [-200, 170, 0], yaw: 180 });
-Wd.obj("lamp", "streetlight", { at: [300, -420, 0], yaw: 180 });
-const B = Wd.actor(baba, { at: [-140, -480], yaw: 0 });
-const N = Wd.actor(nisha, { at: [50, 102], yaw: 180, sit: "nchair" });
-B.goSit(0, "vchair", { via: [[-140, -150]] });
-N.look(0, 170, "baba").face(0, "worried", 400);
-Wd.set(175, "phone", { ringing: true, screen: "ringing", caller: "Kabir" });
-N.look(178, 215, "phone");
-N.pickup(190, 34, "phone", "R", { to: "chest" });
-Wd.set(232, "phone", { ringing: false, screen: "talk" });
-N.do("phoneLook", 222, 22);
-N.do("phoneEar", 238, 200);
-N.say(255, 300); B.face(150, "calm", 400);
-
+// TEST 2: godown yard at night. Chowkidar asleep on a cot with a little girl's head on his arm; Kabir pours a bottle into the drain;
+// Baba's bare footprints on the dirt lead away; mist low on the ground.
+const kabir = PERSON({ id: "kabir", gender: "m", height: 176, skin: "#d7a27a", hair: { style: "side", col: "#1e1612" }, top: { kind: "jacket", col: "#4b5d3a", sleeve: "long" }, bottom: { kind: "jeans", col: "#2c3e66" }, shoes: { kind: "shoes", col: "#3a2a20" } });
+const chow = PERSON({ id: "chow", gender: "m", age: "elder", height: 166, build: "avg", skin: "#b97f55", hair: { style: "short", col: "#cfcac0" }, beard: { kind: "mustache", col: "#d8d3c8" }, top: { kind: "kurta", col: "#e6dcc4", sleeve: "long" }, bottom: { kind: "pajama", col: "#d9d2c0" }, over: { kind: "shawl", col: "#6b4a3a" }, shoes: { kind: "bare" } });
+const girl = PERSON({ id: "girl", gender: "f", age: "kid", skin: "#d9a477", hair: { style: "braid", col: "#2a1a14" }, top: { kind: "frock", col: "#d95f7a", sleeve: "short" }, shoes: { kind: "bare" } });
+const Wd = WORLD({ id: "yard", light: { key: [0.4, -0.5, 0.7], amb: { col: "#2c3a6a", a: 0.34 } }, wind: 0.4, windDir: [1, 0.3, 0] });
+SET3(Wd, { sky: "night", horizon: { kind: "hills" }, ground: { col: "#8a7556", patches: true },
+  rooms: [{ id: "godown", x0: -300, y0: 150, x1: 300, y1: 550, h: 340, wall: { col: "#b9ad96", out: "#a89b82" }, openings: [{ wall: "S", at: 230, w: 140, z0: 0, z1: 260 }] }] });
+Wd.obj("cot", "cot", { at: [-150, 40, 0], yaw: 0 });
+Wd.obj("drain", "drain", { at: [150, -60, 0], yaw: 90 });
+Wd.obj("bottle", "bottle", { at: [60, -140, 0], st: { fill: 0.9, liquid: "#a06a2a" } });
+Wd.obj("lamp", "streetlight", { at: [-320, -120, 0], yaw: 90 });
+Wd.obj("drum", "drum", { at: [260, 110, 0] });
+const K = Wd.actor(kabir, { at: [-40, -260], yaw: 20 });
+const Cw = Wd.actor(chow, { lie: { on: "cot", yaw: 270, side: "back", armOut: "R", at: [0, 0] } });
+const G = Wd.actor(girl, { lie: { on: "cot", yaw: 270, side: "L", at: [-10, -30], armPillow: false } });
+K.walk(0, [[40, -175]]);
+K.pickup(52, 30, "bottle", "auto", { to: "side" });
+K.walk(90, [[120, -100]]);
+Wd.fx("pour", 140, 230, { prop: "bottle", into: [150, -60, -20], col: "rgba(160,110,40,0.85)" });
+K.do("pour", 130, 110, { hand: "R", target: [150, -60, -20], height: 60 });
+K.face(0, "angry", 400);
+Wd.fx("mist", 0, 400, { at: [-100, 0, 0], r: 500, n: 16 });
+Wd.fx("fire", 0, 400, { at: [-260, -250, 0], size: 25 });
 (async () => {
-  const out = []; const f = 212; const A = actorAnchor(Wd, "nisha", f); const size = 0.5 * A.M.H;
-  for (const dA of [0, 10, -10, 20, -20, 30, -30, 45, -45, 60, -60]) { const sp = CAM3.fit(Wd, frameSpan([A.head[0], A.head[1], 0], A.top, size, A.yaw + 180 + 25 + dA, {}), A.eyes, {}); out.push(dA + " " + inFrameBlock(Wd, sp, A, f, "nisha") + " " + JSON.stringify(sp.pos.map(Math.round)) + " mm " + sp.mm.toFixed(0)); }
-  out.push("baba " + JSON.stringify(Wd.actors.baba._S.J.pelvis) + " yaw " + A.yaw);
+  const out = [];
+  for (const f of [70, 120, 150, 180]) { const S = actorSolve(Wd.actors.kabir, f); const inst = Wd.objs.bottle; const st = objState(Wd, inst, f); const T = objWorldT(Wd, inst, f);
+    out.push(f + " place " + JSON.stringify(st.place) + " fill " + (st.st.fill||0).toFixed(2) + " up " + JSON.stringify(T3.dir(T, [0,0,1]).map(v=>+v.toFixed(2))) + " pos " + JSON.stringify(T.t.map(Math.round)) + " wrR " + JSON.stringify(S.J.wrR.map(Math.round)) + " props " + Object.keys(kabir.props)); }
   console.error(out.join("\n")); window.done = true;
 })();
 </script></body></html>

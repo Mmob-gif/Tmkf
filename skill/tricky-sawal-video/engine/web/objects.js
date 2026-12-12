@@ -245,8 +245,14 @@ OBJ.def("truck", { size: [250, 820, 340], label: "Indian goods truck", parts: [
   { box: [240, 200, 200], at: [0, 290, 90], col: "#e0b02f" }, { quad: [[-110, 391, 200], [110, 391, 200], [110, 391, 270], [-110, 391, 270]], col: "#9cc3d6", flat: true },
   ...[[-110, 280], [110, 280], [-110, -40], [110, -40], [-110, -300], [110, -300]].map(([x, y]) => ({ cyl: [48, 28], at: [x + (x > 0 ? -14 : 14), y, 48], roll: 90, col: "#25262b" })),
 ], hull: [[-125, -400, 0], [125, 400, 340]] });
-OBJ.def("drain", { size: [60, 400, 30], label: "open roadside drain (naali)", layer: -1, shadow: false, parts: [{ box: [60, 400, 2], at: [0, 0, -30], col: "#3d3a2e" }, { box: [8, 400, 30], at: [-30, 0, -30], col: MAT.cement }, { box: [8, 400, 30], at: [30, 0, -30], col: MAT.cement },
-  { quad: [[-26, -200, -24], [26, -200, -24], [26, 200, -24], [-26, 200, -24]], col: "#4b5a3a", flat: true }], anchors: { mouth: { at: [0, 0, 0] } }, hull: [[-34, -200, -30], [34, 200, 0]] });
+// open drain: a trench cut into the ground (only its inside and its cement rim are visible; the ground hides the rest)
+OBJ.def("drain", { size: [60, 400, 30], label: "open roadside drain (naali), sunk into the ground", layer: -1, shadow: false, parts: [
+  { quad: [[-26, -200, -28], [26, -200, -28], [26, 200, -28], [-26, 200, -28]], col: "#2e3326", flat: true },
+  { quad: [[-26, -200, -24], [26, -200, -24], [26, 200, -24], [-26, 200, -24]], col: "#4b5a3a", flat: true, alpha: 0.85 },
+  { quad: [[-26, 200, 0], [-26, -200, 0], [-26, -200, -28], [-26, 200, -28]], col: shade(MAT.cement, -0.25) }, // inner wall faces (+x inside)
+  { quad: [[26, -200, 0], [26, 200, 0], [26, 200, -28], [26, -200, -28]], col: shade(MAT.cement, -0.25) },
+  { quad: [[-34, -200, 0.4], [-26, -200, 0.4], [-26, 200, 0.4], [-34, 200, 0.4]], col: MAT.cement, flat: true }, { quad: [[26, -200, 0.4], [34, -200, 0.4], [34, 200, 0.4], [26, 200, 0.4]], col: MAT.cement, flat: true },
+], anchors: { mouth: { at: [0, 0, 0] }, water: { at: [0, 0, -24] } }, hull: [[-34, -200, -28], [34, 200, 0.5]] });
 // footprint decal on the ground: st.side "L" | "R" (a real foot shape: heel, sole, 5 toes)
 OBJ.def("footprint", { size: [11, 26, 0.3], shadow: false, layer: -1, parts: [{ draw: (T, s) => { const col = s.col || "rgba(60,40,25,0.55)", m = s.side === "L" ? -1 : 1;
     const pts = [[0, -11], [3.5, -10], [4.2, -6], [3.6, -1], [4.8, 5], [4.6, 9], [2, 11], [-1.5, 10.5], [-3.6, 7], [-3.2, 1], [-3.4, -5], [-3, -10]].map(([x, y]) => T3.apply(T, [x * m, y, 0.25]));

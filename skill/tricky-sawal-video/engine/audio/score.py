@@ -9,7 +9,7 @@ cues.py (plain Python, times in SECONDS = frame / 30) defines:
 Writes music.wav and sfx.wav (stems, peak 0.5). Then: python3 mix.py <voice> music.wav sfx.wav mix.wav (20 % / 30 % lock)."""
 import sys, importlib.util, subprocess
 import numpy as np
-from dsp import SR, ns, tt, rng, lp, bp, fades, phase, modal, pan, place, write_wav
+from dsp import SR, TAU, ns, tt, rng, lp, hp, bp, reson, colored, fades, phase, modal, pan, st, place, write_wav
 from instruments import m2f, pluck, pad, brass, glock, timpani, snare, triangle, fife, musicbox, vibes, cymbal, brush
 from sfx_gen import clink, whoosh, bubbles, bird_chirps, babble, applause, crickets, breeze, push_thump, hammer_hit, creak, stroll_step, splash_big, wood_crack, swing_squeak
 
@@ -155,6 +155,91 @@ REG = {
     "crickets": lambda r, d: crickets(d, r), "breeze": lambda r, d: breeze(d, r), "bubbles": lambda r, d: bubbles(d, r, 30, 200, 1200, (0.01, 0.04)),
     "rain": lambda r, d: rain(d, r),
 }
+
+
+def _add(out, y, k):  # add y into out at sample k (clipped to out's length)
+    k = max(0, k); m = min(len(y), len(out) - k)
+    if m > 0: out[k:k + m] += y[:m]
+    return out
+
+def _sum(*xs):
+    n = max(len(x) for x in xs); o = np.zeros(n)
+    for x in xs: o[: len(x)] += x
+    return o
+
+# ---- story SFX (3D scenes): every sound starts on the frame the picture shows it (cues come from the world timeline)
+def knock(r, n=3, gap=0.23):  # knuckles on a wooden door: a low thud + wood ring per knock
+    out = np.zeros(ns(n * gap + 0.4))
+    for i in range(n):
+        t = tt(0.3); y = modal(0.3, [(180 + 8 * i, 1.0, 0.06), (410, 0.5, 0.04), (930, 0.25, 0.02)], r) + bp(r.standard_normal(len(t)), 300, 3000, 1) * np.exp(-t / 0.006) * 0.8
+        _add(out, y * (0.9 + 0.1 * r.random()), ns(i * gap + abs(r.uniform(-0.01, 0.01))))
+    return out * 0.8
+
+def phone_ring(r, dur=4.0):  # mobile ringtone: two-tone marimba-like pattern, repeating
+    out = np.zeros(ns(dur)); notes = [76, 79, 83, 79, 88, 83]
+    for i in range(int(dur / 0.18)):
+        if (i // 6) % 2 == 1: continue
+        y = modal(0.25, [(m2f(notes[i % 6]), 1.0, 0.07), (m2f(notes[i % 6]) * 3.9, 0.15, 0.02)], r); _add(out, y, ns(i * 0.18))
+    return lp(out, 6000) * 0.6
+
+def phone_buzz(r, dur=2.0):  # a phone vibrating on a wooden desk: buzz bursts with a wood rattle
+    t = tt(dur); gate = ((t % 1.0) < 0.55).astype(float); gate = lp(gate, 40)
+    y = (np.sign(np.sin(TAU * 170 * t)) * 0.5 + bp(r.standard_normal(len(t)), 120, 900, 2) * 0.6) * gate
+    return reson(y, 220, 6) * 0.5
+
+def pour(r, dur=2.5):  # liquid poured from a bottle (glugs) onto stone / into a drain
+    t = tt(dur); n = len(t); glug = 0.5 + 0.5 * np.sin(TAU * 7 * t + np.sin(TAU * 1.3 * t) * 2)
+    y = bp(r.standard_normal(n), 400, 3500, 2) * (0.5 + 0.5 * glug) + bubbles(dur, r, 18, 300, 1500, (0.01, 0.04)) * 0.6
+    return fades(y, 0.08, 0.25) * 0.6
+
+def fire(r, dur=4.0):  # crackling fire: roar bed + random crackles
+    n = ns(dur); y = lp(colored(n, r, -1.0), 600) * 0.35
+    for _ in range(int(dur * 14)):
+        k = int(r.random() * (n - 2000)); c = bp(r.standard_normal(600), 1500, 7000, 1) * np.exp(-np.arange(600) / 60) * r.uniform(0.2, 1.0); _add(y, c, k)
+    return fades(y, 0.3, 0.5) * 0.7
+
+def match_strike(r):  # scrape + flare
+    t = tt(0.6); y = bp(r.standard_normal(len(t)), 1500, 6000, 1) * np.exp(-((t - 0.08) / 0.05) ** 2) + lp(r.standard_normal(len(t)), 800) * np.exp(-t / 0.25) * (t > 0.1) * 0.6
+    return y * 0.7
+
+def step_bare(r):  # bare foot on stone / dirt: soft pat, no heel click
+    t = tt(0.18); return lp(r.standard_normal(len(t)), 900) * np.exp(-t / 0.03) * 0.5
+
+def step_dirt(r):  # shoe on a dirt road: crunch
+    t = tt(0.25); return bp(r.standard_normal(len(t)), 800, 5000, 1) * np.exp(-t / 0.05) * (0.6 + 0.4 * r.random(len(t))) * 0.5
+
+def cloth(r, dur=0.5):  # cloth rustle (sitting down, a shawl moving)
+    t = tt(dur); return bp(r.standard_normal(len(t)), 2000, 8000, 1) * np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 2 * 0.35
+
+def chair(r):  # wooden chair taking a person's weight / scraping
+    return _sum(creak(0.35, r) * 0.6, push_thump(r) * 0.4)
+
+def glass_break(r):
+    t = tt(1.2); y = np.zeros(len(t))
+    for _ in range(40):
+        f = r.uniform(2500, 9000); k = int(r.random() * ns(0.5)); m = modal(0.4, [(f, 1.0, r.uniform(0.02, 0.1))], r); _add(y, m * r.uniform(0.1, 0.5), k)
+    return _sum(y * 0.5, push_thump(r) * 0.3)
+
+def door_open(r):
+    return creak(1.0, r, 90, 160)
+
+def truck(r, dur=5.0):  # a truck passing on the highway (rises and falls, with a doppler drop)
+    t = tt(dur); n = len(t); env = np.exp(-((t - dur / 2) / (dur / 5)) ** 2); f = 55 * (1.06 - 0.12 * (t > dur / 2))
+    y = lp(np.sign(np.sin(phase(f))) * 0.4 + colored(n, r, -1.0) * 0.6, 900) * env
+    return y * 0.8
+
+def room_tone(r, dur):  # quiet indoor air (a room is never digital silence)
+    return lp(colored(ns(dur), r, -1.0), 400) * 0.05
+
+def night(r, dur):  # outdoor night: crickets + a far dog / wind bed
+    c = np.asarray(crickets(dur, r)); b = np.asarray(breeze(dur, r, 0.4)); c = c if c.ndim == 2 else st(c); b = b if b.ndim == 2 else st(b); n = min(c.shape[1], b.shape[1]); return (c[:, :n] * 0.35 + b[:, :n] * 0.3)
+
+REG.update({
+    "knock": lambda r, d: knock(r, int(d or 3)), "phone_ring": lambda r, d: phone_ring(r, d or 4.0), "phone_buzz": lambda r, d: phone_buzz(r, d or 2.0),
+    "pour": lambda r, d: pour(r, d or 2.5), "fire": lambda r, d: fire(r, d or 4.0), "match": lambda r, d: match_strike(r), "step_bare": lambda r, d: step_bare(r),
+    "step_dirt": lambda r, d: step_dirt(r), "cloth": lambda r, d: cloth(r, d or 0.5), "chair": lambda r, d: chair(r), "glass": lambda r, d: glass_break(r),
+    "door_open": lambda r, d: door_open(r), "truck": lambda r, d: truck(r, d or 5.0), "room_tone": lambda r, d: room_tone(r, d or 10.0), "night": lambda r, d: night(r, d or 10.0),
+})
 
 
 if __name__ == "__main__":

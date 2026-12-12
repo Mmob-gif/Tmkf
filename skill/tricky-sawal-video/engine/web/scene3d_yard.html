@@ -1,0 +1,52 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css"></head><body style="margin:0;background:#000">
+<canvas id="grid"></canvas><canvas id="c" style="display:none"></canvas>
+<script>const ASPECT = "16x9"; window.onerror = (m) => { console.error(m); window.done = true; };</script>
+<script src="core.js"></script><script src="w3d.js"></script><script src="objects.js"></script><script src="fx.js"></script>
+<script src="puppet.js"></script><script src="face.js"></script><script src="cloth.js"></script><script src="motion.js"></script>
+<script src="scene.js"></script><script src="sets3d.js"></script><script src="film.js"></script><script src="cam.js"></script>
+<script>
+// TEST 2: godown yard at night. Chowkidar asleep on a cot with a little girl's head on his arm; Kabir pours a bottle into the drain;
+// Baba's bare footprints on the dirt lead away; mist low on the ground.
+const kabir = PERSON({ id: "kabir", gender: "m", height: 176, skin: "#d7a27a", hair: { style: "side", col: "#1e1612" }, top: { kind: "jacket", col: "#4b5d3a", sleeve: "long" }, bottom: { kind: "jeans", col: "#2c3e66" }, shoes: { kind: "shoes", col: "#3a2a20" } });
+const chow = PERSON({ id: "chow", gender: "m", age: "elder", height: 166, build: "avg", skin: "#b97f55", hair: { style: "short", col: "#cfcac0" }, beard: { kind: "mustache", col: "#d8d3c8" }, top: { kind: "kurta", col: "#e6dcc4", sleeve: "long" }, bottom: { kind: "pajama", col: "#d9d2c0" }, over: { kind: "shawl", col: "#6b4a3a" }, shoes: { kind: "bare" } });
+const girl = PERSON({ id: "girl", gender: "f", age: "kid", skin: "#d9a477", hair: { style: "braid", col: "#2a1a14" }, top: { kind: "frock", col: "#d95f7a", sleeve: "short" }, shoes: { kind: "bare" } });
+const Wd = WORLD({ id: "yard", light: { key: [0.4, -0.5, 0.7], amb: { col: "#2c3a6a", a: 0.34 } }, wind: 0.4, windDir: [1, 0.3, 0] });
+SET3(Wd, { sky: "night", horizon: { kind: "hills" }, ground: { col: "#8a7556", patches: true },
+  rooms: [{ id: "godown", x0: -300, y0: 150, x1: 300, y1: 550, h: 340, wall: { col: "#b9ad96", out: "#a89b82" }, openings: [{ wall: "S", at: 230, w: 140, z0: 0, z1: 260 }] }] });
+Wd.obj("cot", "cot", { at: [-150, 40, 0], yaw: 0 });
+Wd.obj("drain", "drain", { at: [150, -60, 0], yaw: 90 });
+Wd.obj("bottle", "bottle", { at: [60, -140, 0], st: { fill: 0.9, liquid: "#a06a2a" } });
+Wd.obj("lamp", "streetlight", { at: [-320, -120, 0], yaw: 90 });
+Wd.obj("drum", "drum", { at: [260, 110, 0] });
+const K = Wd.actor(kabir, { at: [-40, -260], yaw: 20 });
+const Cw = Wd.actor(chow, { lie: { on: "cot", yaw: 270, side: "back", armOut: "R", at: [0, 0] } });
+const G = Wd.actor(girl, { lie: { on: "cot", yaw: 270, side: "L", at: [-10, -30], armPillow: false } });
+K.walk(0, [[40, -175]]);
+K.pickup(52, 30, "bottle", "auto", { to: "side" });
+K.walk(90, [[120, -100]]);
+Wd.fx("pour", 140, 230, { prop: "bottle", into: [150, -60, -20], col: "rgba(160,110,40,0.85)" });
+K.do("pour", 130, 110, { hand: "R", target: [150, -60, -20], height: 60 });
+K.face(0, "angry", 400);
+Wd.fx("mist", 0, 400, { at: [-100, 0, 0], r: 500, n: 16 });
+Wd.fx("fire", 0, 400, { at: [-260, -250, 0], size: 25 });
+(async () => {
+  await document.fonts.load("800 40px 'Baloo 2'", "अ A");
+  const cells = [
+    [20, (f) => CAM3.around([0, -40, 80], 20, 800, 300, 26, 60), "f20 wide yard"],
+    [60, (f) => CAM3.single(Wd, f, "kabir", { size: "MS", angle: 20 }), "f60 Kabir picks up bottle"],
+    [180, (f) => CAM3.single(Wd, f, "kabir", { size: "MLS", angle: 60 }), "f180 Kabir pours"],
+    [180, (f) => CAM3.insert(Wd, f, "drain", { shift: [0, 0, 0], fill: 120, yaw: 200, elev: 30, mm: 40 }), "f180 liquid into drain"],
+    [200, (f) => CAM3.fixed([-150, -120, 120], [-150, 40, 45], 35), "f200 sleeping on the cot"],
+    [200, (f) => CAM3.fixed([-40, 60, 90], [-160, 40, 50], 40), "f200 cot side view"],
+  ];
+  const cols = 3, rows = Math.ceil(cells.length / cols), cw = W / 2, ch = H / 2;
+  const grid = document.getElementById("grid"); grid.width = cw * cols; grid.height = ch * rows; const gx = grid.getContext("2d");
+  for (let i = 0; i < cells.length; i++) { const [f, cam, label] = cells[i];
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+    try { const spec = cam(f); drawWorldFrame(Wd, f, spec, {}); } catch (e) { console.error(label, e.stack); }
+    g.setTransform(1, 0, 0, 1, 0, 0); gx.drawImage(cv, (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch);
+    gx.fillStyle = "rgba(0,0,0,.55)"; gx.fillRect((i % cols) * cw, Math.floor(i / cols) * ch, cw, 34); gx.fillStyle = "#fff"; gx.font = "600 22px sans-serif"; gx.fillText(label, (i % cols) * cw + 10, Math.floor(i / cols) * ch + 25); }
+  for (const n of Wd.notes) console.error("NOTE", n);
+  window.done = true;
+})().catch((e) => { console.error(e.stack); window.done = true; });
+</script></body></html>

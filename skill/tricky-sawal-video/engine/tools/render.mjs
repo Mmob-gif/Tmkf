@@ -28,7 +28,17 @@ const page = await browser.newPage({ viewport: { width: 1920, height: 1920 }, de
 page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") console.error("[page]", m.text()); });
 page.on("pageerror", (e) => console.error("[pageerror]", e.message));
 
-if (outArg === "page") {
+if (outArg === "cues") { // node render.mjs cues cues.json   -> every sound cue the 3D worlds imply (footsteps, knocks, rings, pours ...)
+  await page.goto(`http://127.0.0.1:${port}/index.html`);
+  await page.waitForFunction("window.ready === true", null, { timeout: 300000 });
+  const cues = await page.evaluate(() => (window.exportCues ? window.exportCues() : []));
+  fs.writeFileSync(spec, JSON.stringify(cues, null, 1)); console.log(`wrote ${cues.length} cues to ${spec}`);
+} else if (outArg === "qa") { // node render.mjs qa qa.json   -> the 3D QA report (see web/qa3d.js)
+  await page.goto(`http://127.0.0.1:${port}/index.html`);
+  await page.waitForFunction("window.ready === true", null, { timeout: 300000 });
+  const rep = await page.evaluate(() => (window.runQA ? window.runQA() : { errors: ["qa3d.js not loaded"] }));
+  fs.writeFileSync(spec, JSON.stringify(rep, null, 1)); console.log(`QA: ${rep.errors.length} errors, ${rep.warnings.length} warnings -> ${spec}`); for (const e of rep.errors.slice(0, 40)) console.log("ERROR", e); for (const w of rep.warnings.slice(0, 40)) console.log("WARN ", w);
+} else if (outArg === "page") {
   await page.setViewportSize({ width: 4000, height: 3000 });
   await page.goto(`http://127.0.0.1:${port}/${spec}`);
   await page.waitForFunction("window.done === true", null, { timeout: 120000 });

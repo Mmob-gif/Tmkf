@@ -186,6 +186,7 @@ function drawWorldFrame(WD, f, spec, o = {}) {
   flush();
   // light grade: night / evening ambient, glows of lamps on top
   if (LIGHT.amb) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "multiply"; g.globalAlpha = LIGHT.amb.a ?? 0.3; g.fillStyle = LIGHT.amb.col; g.fillRect(0, 0, W, H); g.restore(); }
+  fxScreen(WD, f);
   if (WD.stage && WD.stage.post) WD.stage.post(f);
   for (const L2 of LIGHT.points) if (L2.glow !== false) { const q = CAM.proj(L2.pos); if (q && q.x > -200 && q.x < W + 200 && q.y > -200 && q.y < H + 200) glowC(q.x, q.y, Math.min(600, (L2.r || 300) * 0.25 * q.k), L2.col || "255,220,160", 0.08 * (L2.i ?? 1)); }
   return sorted;

@@ -33,6 +33,7 @@ function WORLD(o = {}) {
   // ---------------------------------------------------------------- actors
   W.actor = (C, opt = {}) => { const A = makeActor(W, C, opt); W.actors[C.id] = A; W.alist.push(A); return A; };
   W.compiled = false;
+  fxWorld(W);
   return W;
 }
 
@@ -49,12 +50,16 @@ function makeActor(W, C, opt) {
   A.squat = (f0, dur = 24, depth = 1) => seg({ kind: "squat", f0, dur, depth });
   A.rise = (f0, dur = 24) => seg({ kind: "rise", f0, dur });
   A.kneel = (f0, dur = 30, side = "R") => seg({ kind: "kneel", f0, dur, side });
+  A.lie = (f0, lie, dur = 45) => seg({ kind: "lie", f0, lie, dur }); // lie = { on: objId, anchor: "top", at: [dx, dy], yaw (feet->head), side: "back"|"R"|"L", armOut, armPillow }
+  A.getUp = (f0, pos, yaw, dur = 50) => seg({ kind: "getUp", f0, pos, yaw, dur });
   A.place = (f0, pos, yaw) => seg({ kind: "place", f0, pos, yaw }); // a cut in the story time only (never inside a shot: QA checks)
   // walk to the front of a seat, turn round, sit down
   A.goSit = (f0, seatId, o = {}) => { A._goSit = A._goSit || []; A._goSit.push({ f0, seatId, o }); W.compiled = false; return A; };
   A.goTo = (f0, pt, o = {}) => { A._goTo = A._goTo || []; A._goTo.push({ f0, pt, o }); W.compiled = false; return A; };
   // upper-body actions
-  A.do = (kind, f0, dur, o = {}) => { if (!ACTIONS[kind]) throw new Error("no action " + kind); A.acts.push(Object.assign({ kind, f0, dur }, o)); return A; };
+  A.do = (kind, f0, dur, o = {}) => { if (!ACTIONS[kind]) throw new Error("no action " + kind); A.acts.push(Object.assign({ kind, f0, dur }, o));
+    if (kind === "knock") W.cue(f0 + 8 + Math.round((o.per || 7) / 2), "knock", { n: o.count || 3, gap: (o.per || 7) / 30 });
+    return A; };
   A.pickup = (f0, dur, prop, hand = "auto", o = {}) => { if (hand === "auto") hand = nearHand(A, prop, f0); const a = Object.assign({ kind: "pickup", f0, dur, prop, hand, hold: true }, o); A.acts.push(a);
     W.events.push({ f: Math.round(f0 + dur * (o.grab ?? 0.5)), type: "move", id: prop, place: { hand: [C.id, hand] }, by: C.id, act: "pickup" }); W.cue(Math.round(f0 + dur * (o.grab ?? 0.5)), "pickup_" + prop); return A; };
   A.putdown = (f0, dur, prop, place, hand = "R", o = {}) => { const a = Object.assign({ kind: "putdown", f0, dur, prop, hand, place }, o); A.acts.push(a);
@@ -104,6 +109,8 @@ function compileWorld(W) {
       else if (s.kind === "stand") { s.f1 = s.f0 + s.dur; if (st.mode !== "seated") A.W.notes.push(`WARN ${A.id}: stands up at ${s.f0} but is not seated`); s.seat = st.seat; st = Object.assign({}, st, { mode: "standing", seat: null }); }
       else if (s.kind === "squat" || s.kind === "kneel") { s.f1 = s.f0 + s.dur; st = Object.assign({}, st, { mode: s.kind, depth: s.depth, side: s.side }); }
       else if (s.kind === "rise") { s.f1 = s.f0 + s.dur; s.from = st.mode; s.depth = st.depth; s.side = st.side; st = Object.assign({}, st, { mode: "standing" }); }
+      else if (s.kind === "lie") { s.f1 = s.f0 + s.dur; st = Object.assign({}, st, { mode: "lying", lie: s.lie }); }
+      else if (s.kind === "getUp") { s.f1 = s.f0 + s.dur; s.fromLie = st.lie; st = Object.assign({}, st, { mode: "standing", lie: null, pos: s.pos.slice(0, 2), yaw: s.yaw }); }
       else if (s.kind === "place") { s.f1 = s.f0; st = Object.assign({}, st, { pos: s.pos.slice(0, 2), yaw: s.yaw ?? st.yaw }); }
       out.push(s);
     }
@@ -112,6 +119,14 @@ function compileWorld(W) {
     for (const s of out) if (s.kind === "walk") { const S = STEP(A.C, s.speed); let last = -1; for (let f = s.f0; f <= s.f1; f++) { const d = travel(s.path.len, s.speed, (f - s.f0) / 30), k = Math.floor((d + S * 0.1) / S); if (k !== last) { if (last >= 0 || d > 1) W.cue(f, "step", { who: A.id, surface: W.o.floor || "floor", soft: A.C.shoes.kind === "bare" }); last = k; } } }
   }
   W.events.sort((a, b) => a.f - b.f);
+  // sound cues the story's events imply (each on the frame it happens)
+  W.cues = W.cues.filter((c) => !c.auto);
+  for (const A of W.alist) for (const s of A.track) { if (s.kind === "sit") W.cues.push({ f: s.f1 - 5, name: "chair", auto: true, who: A.id }, { f: s.f0 + 4, name: "cloth", auto: true }); if (s.kind === "stand") W.cues.push({ f: s.f0 + 3, name: "chair", auto: true }, { f: s.f0 + 8, name: "cloth", auto: true }); }
+  const ring = {}; for (const e of W.events) { if (e.type === "set" && e.st && "ringing" in e.st) { if (e.st.ringing && ring[e.id] == null) ring[e.id] = e.f; else if (!e.st.ringing && ring[e.id] != null) { W.cues.push({ f: ring[e.id], name: W.objs[e.id] && W.objs[e.id].st.silent ? "phone_buzz" : "phone_ring", dur: (e.f - ring[e.id]) / 30, auto: true }); ring[e.id] = null; } }
+    if (e.type === "tween" && e.st && "open" in e.st && W.objs[e.id] && W.objs[e.id].kind === "door") W.cues.push({ f: e.f, name: "door_open", auto: true });
+    if (e.type === "set" && e.st && e.st.broken && W.objs[e.id] && W.objs[e.id].kind === "window") W.cues.push({ f: e.f, name: "glass", auto: true });
+    if (e.type === "set" && e.st && e.st.lit && W.objs[e.id] && W.objs[e.id].kind === "matchstick") W.cues.push({ f: e.f, name: "match", auto: true }); }
+  for (const id in ring) if (ring[id] != null) W.cues.push({ f: ring[id], name: "phone_ring", dur: 4, auto: true });
   W.compiled = true;
 }
 function finishWalk(A, s) { s.path = PATH(s.pts); s.dur = Math.max(6, Math.round(travelTime(s.path.len, s.speed) * 30)); s.f1 = s.f0 + s.dur; s.endYaw = s.face ?? (s.back ? s.path.yaw(s.path.len) + 180 : s.path.yaw(s.path.len)); if (s.back) s.face = s.face ?? s.path.yaw(0) + 180; }
@@ -148,9 +163,10 @@ function targetPos(W, t, f) {
 function actorBase(A, f) {
   compileWorld(A.W);
   const C = A.C; let cur = null; for (const s of A.track) { if (s.f0 <= f) cur = s; else break; }
-  const st = cur ? cur.st : Object.assign({}, A.start, { mode: A.start.seat ? "seated" : "standing" });
+  const st = cur ? cur.st : Object.assign({}, A.start, { mode: A.start.seat ? "seated" : A.start.lie ? "lying" : "standing" });
   const idle = (s2) => { // held pose after a segment ends
     if (s2.mode === "seated") { const sp = seatWorld(A.W, s2.seat); return poseSit(C, sp.p, sp.yaw, 1, f, s2.o || {}); }
+    if (s2.mode === "lying") return lieP(A, s2.lie, f);
     if (s2.mode === "squat") return poseSquat(C, s2.pos, s2.yaw, 1, f, s2.depth ?? 1);
     if (s2.mode === "kneel") return poseKneel(C, s2.pos, s2.yaw, 1, f, s2.side || "R");
     return poseStand(C, s2.pos, s2.yaw, f);
@@ -167,10 +183,15 @@ function actorBase(A, f) {
     case "squat": return poseSquat(C, cur.st.pos, cur.st.yaw, u, f, cur.depth ?? 1);
     case "kneel": return poseKneel(C, cur.st.pos, cur.st.yaw, u, f, cur.side || "R");
     case "rise": return cur.from === "kneel" ? poseKneel(C, cur.st.pos, cur.st.yaw, 1 - u, f, cur.side || "R") : poseSquat(C, cur.st.pos, cur.st.yaw, 1 - u, f, cur.depth ?? 1);
+    case "lie": return lerpPose(idle(cur.st), lieP(A, cur.lie, f), sm(u));
+    case "getUp": return lerpPose(lieP(A, cur.fromLie, f), poseStand(C, cur.pos, cur.yaw, f), sm(u));
     default: return idle(end());
   }
 }
-function actorMode(A, f) { compileWorld(A.W); let cur = null; for (const s of A.track) { if (s.f0 <= f) cur = s; else break; } if (!cur) return A.start.seat ? "seated" : "standing"; if (f <= (cur.f1 ?? cur.f0)) return cur.kind; const i = A.track.indexOf(cur), nx = A.track[i + 1]; return (nx ? nx.st : A.endSt).mode; }
+function lieP(A, lie, f) { const W = A.W, inst = W.objs[lie.on]; let top = lie.point;
+  if (inst) { const T = objWorldT(W, inst, f), d = OBJ.get(inst.kind), an = d.anchors[lie.anchor || "top"]; top = T3.apply(T, V3.add(an.at, [lie.at ? lie.at[0] : 0, lie.at ? lie.at[1] : 0, 0])); }
+  return poseLie(A.C, top || [0, 0, 0], lie.yaw ?? 0, lie.side || "back", f, lie); }
+function actorMode(A, f) { compileWorld(A.W); let cur = null; for (const s of A.track) { if (s.f0 <= f) cur = s; else break; } if (!cur) return A.start.seat ? "seated" : A.start.lie ? "lying" : "standing"; if (f <= (cur.f1 ?? cur.f0)) return cur.kind; const i = A.track.indexOf(cur), nx = A.track[i + 1]; return (nx ? nx.st : A.endSt).mode; }
 
 // full pose at frame f: base + actions + look + face + talk, solved
 function actorSolve(A, f) {
@@ -186,6 +207,8 @@ function actorSolve(A, f) {
   const seatId = (() => { let cur = null; for (const s of A.track) { if (s.f0 <= f) cur = s; else break; } if (cur && (cur.kind === "sit" || cur.kind === "stand")) return cur.seat; const st = cur ? (f > (cur.f1 ?? cur.f0) ? (A.track[A.track.indexOf(cur) + 1] || { st: A.endSt }).st : cur.st) : A.start; return st.mode === "seated" || mode === "seated" ? st.seat : null; })();
   if (seatId && W.objs[seatId]) { const inst = W.objs[seatId], T = objWorldT(W, inst, f), d = OBJ.get(inst.kind), a = d.anchors.seat, sf = (d.anchors.top && d.anchors.top.surface) || [-22, -22, 22, 22];
     const c = T3.apply(T, [(sf[0] + sf[2]) / 2, (sf[1] + sf[3]) / 2, a.at[2] / 2]); C.colliders.push({ c, yaw: T3.yawOf(T), h: [(sf[2] - sf[0]) / 2, (sf[3] - sf[1]) / 2, a.at[2] / 2] }); }
+  // the surface a lying person rests on (hair and cloth lie on it, never pass through)
+  C.supportZ = null; if (mode === "lying" || mode === "lie") { const lie = (() => { let cur = null; for (const s2 of A.track) { if (s2.f0 <= f) cur = s2; else break; } return cur && cur.lie ? cur.lie : A.start.lie; })(); if (lie) { const inst = W.objs[lie.on]; if (inst) { const T = objWorldT(W, inst, f), d = OBJ.get(inst.kind); C.supportZ = T3.apply(T, d.anchors[lie.anchor || "top"].at)[2]; } else C.supportZ = 0; } } else C.supportZ = 0;
   // solve the base skeleton once (actions read it)
   let S0 = solvePerson(C, P);
   const ctx = { base: S0, W, propGrip: (id, ff) => { const inst = W.objs[id], T = objWorldT(W, inst, ff), d = OBJ.get(inst.kind), g0 = d.anchors && d.anchors.grip; return T3.apply(T, g0 ? g0.at : [0, 0, (d.size || [0, 0, 6])[2] / 2]); } };
@@ -194,6 +217,9 @@ function actorSolve(A, f) {
     if (f < a.f0 - 1 || (!a.hold && f > a.f0 + a.dur + (a.keep || 0) + 1)) continue;
     const fn = ACTIONS[a.kind === "give" ? "reach" : a.kind]; if (!fn) continue;
     let aa = a;
+    // an action on a held prop is done with the hand that holds it (never the empty hand)
+    if (a.prop && ["pour", "hold", "phoneEar", "phoneLook", "touch", "point"].includes(a.kind)) { const hk = C.props.R && C.props.R.id === a.prop ? "R" : C.props.L && C.props.L.id === a.prop ? "L" : null; if (hk && hk !== a.hand) { aa = Object.assign({}, a, { hand: hk }); } }
+    if (!a.prop && ["pour", "phoneEar", "phoneLook"].includes(a.kind) && !(a.hand && C.props[a.hand])) { const hk = C.props.R ? "R" : C.props.L ? "L" : null; if (hk) aa = Object.assign({}, a, { hand: hk }); }
     if (a.kind === "putdown" && !a.at) { aa = Object.assign({}, a, { at: placeGripWorld(W, a.prop, a.place, f) }); }
     if (a.kind === "give") { const B = W.actors[a.to]; aa = Object.assign({}, a, { target: (ff) => { const b = actorBase(B, ff); return V3.add([L(S0.J.chest[0], b.root[0], 0.5), L(S0.J.chest[1], b.root[1], 0.5), 0], [0, 0, (S0.J.chest[2] + b.root[2] + B.C.M.H * 0.2) / 2 - 12]); }, pose: "grip" }); }
     if (a.hold && a.kind === "pickup") { // a picked-up prop stays in the hand until a putdown / give of it starts
@@ -210,15 +236,17 @@ function actorSolve(A, f) {
   }
   // a hand that holds something and has no action keeps a carrying grip
   for (const k of ["R", "L"]) if (C.props[k]) { const arm = P.arms[k] || (P.arms[k] = {}); const kind = C.props[k].kind; arm.hand = Object.assign({ pose: kind === "phone" ? "phone" : "grip" }, arm.hand, { pose: (arm.hand && ["grip", "phone", "pinch", "fist", "knock"].includes(arm.hand.pose)) ? arm.hand.pose : kind === "phone" ? "phone" : "grip" });
-    if (!arm.ik && !arm.fk) arm.fk = { fwd: 10, side: 6, elbow: 30 }; else if (arm.fk && !anyArm) arm.fk = Object.assign({}, arm.fk, { elbow: Math.max(arm.fk.elbow || 0, 24) }); }
+    if (!arm.ik && !arm.fk) arm.fk = { fwd: 10, side: 6, elbow: 30 }; else if (arm.fk && !anyArm) arm.fk = Object.assign({}, arm.fk, { elbow: Math.max(arm.fk.elbow || 0, 24) });
+    // an upright thing (bottle, glass, lantern) is carried upright: forearm forward, fist round it, never tipped over
+    if (isRod(kind) && arm.fk && !(arm.hand && arm.hand.palm)) { arm.fk = Object.assign({}, arm.fk, { elbow: Math.max(arm.fk.elbow || 0, 70), side: Math.max(arm.fk.side || 0, 8) }); arm.hand = Object.assign({}, arm.hand, rodHand(P.yaw || 0, k)); } }
   // looking: explicit look windows override action looks; eyes lead slightly
   for (const lk of A.looks) if (f >= lk.f0 - 6 && f <= lk.f1 + 6) { const e = Math.min(sm(clamp((f - lk.f0 + 6) / 10)), sm(clamp((lk.f1 + 6 - f) / 10))) * lk.w; if (e > 0.01) { look = targetPos(W, lk.target, f); lookW = e; } }
   if (look) { P.look = look; P.lookW = lookW; }
   P.head = Object.assign({}, P.head || {}); for (const k in head) P.head[k] = (P.head[k] || 0) + head[k];
   // face: expression windows + talk + blinks
-  let expr = "neutral", ex = null; for (const fc of A.faces) if (f >= fc.f0 && f <= fc.f0 + fc.dur) { expr = fc.expr; ex = fc; }
+  const bf = P.face || {}; let expr = bf.expr || "neutral", ex = null; for (const fc of A.faces) if (f >= fc.f0 && f <= fc.f0 + fc.dur) { expr = fc.expr; ex = fc; }
   const talk = A.says.length ? sayOpen(A, f) : 0;
-  P.face = Object.assign({ expr, blink: blinkAt(f + C.seed * 13) }, ex && ex.extra, talk > 0 ? { open: talk, vis: talkVis(f, talk) } : {});
+  P.face = Object.assign({}, bf, { expr, blink: bf.blink ?? blinkAt(f + C.seed * 13) }, ex && ex.extra, talk > 0 ? { open: talk, vis: talkVis(f, talk) } : {});
   if (look) { const hd = S0.J.head, d = V3.sub(look, hd); P.face.eyesW = d; }
   const S = solvePerson(C, P); S._f = f; A._S = S; A._P = P; return S;
 }
@@ -237,6 +265,7 @@ function worldLights(W, f) {
   LIGHT.key = V3.norm(lo.key || [-0.55, -0.35, 0.75]); LIGHT.amb = lo.amb || null; LIGHT.haze = lo.haze || null; LIGHT.dark = lo.dark ?? DK;
   for (const inst of W.list) { if (f < inst.from || f > inst.until) continue; const d = OBJ.get(inst.kind); if (!d.light) continue; const { st } = objState(W, inst, f); if (st.on === false) continue; if (d.light.when && !d.light.when(st)) continue;
     const T = objWorldT(W, inst, f); LIGHT.points.push({ pos: T3.apply(T, d.light.at), col: d.light.col, r: d.light.r, i: d.light.i ?? 1, id: inst.id }); }
+  fxLights(W, f);
   WIND3 = W.wind ? V3.mul(V3.norm(W.windDir), W.wind * (0.6 + 0.4 * Math.sin(f * 0.05))) : [0, 0, 0];
 }
 // add every visible thing to ITEMS (set geometry is added by the set builder via W.set.items(f))
@@ -252,6 +281,7 @@ function worldItems(W, f, opt = {}) {
     if (st.ringing && place.on && inst.kind === "phone") { const b = Math.sin(f * 2.3) * 0.6; T = T3.compose(T, T3.make([b, 0, 0], Math.sin(f * 3.1) * 2.5, 0, 0)); } // a ringing phone buzzes on the table
     objItems({ id: inst.id, kind: inst.kind, T, st, layer: inst.layer, after: inst.after, held: false, pos: T.t }, f);
   }
+  fxItems(W, f);
   for (const A of W.alist) { if (opt.hide && opt.hide.includes(A.id)) continue; const S = A._S, C = A.C, J = S.J;
     const pts = [J.head, J.anR, J.anL, J.wrR, J.wrL, J.elR, J.elL, J.pelvis, J.kneR || J.knR, J.knL, J.toeR, J.toeL, J.heelR, J.heelL];
     let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const p of pts) if (p) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
@@ -269,3 +299,6 @@ function worldItems(W, f, opt = {}) {
 }
 // people behind a surface (a desk): the person's item is split at the desk top so the desk front covers the legs
 // while the chest above the top is drawn after the desk. Done by the cam layer via clip planes (see cam.js: personSlices).
+
+// every sound cue of every world (for the audio step): [{ f, name, who, dur, n, surface, soft }]
+window.exportCues = () => { const out = []; for (const id in WORLDS) { const W = WORLDS[id]; compileWorld(W); for (const c of W.cues) out.push(Object.assign({ world: id }, c)); } return out.sort((a, b) => a.f - b.f); };
