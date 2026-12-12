@@ -60,7 +60,7 @@ export function posePerson(Pn, P, f) {
   const { skel, M } = Pn, B = skel.bones, rest = skel.rest, yaw = P.yaw || 0;
   // root + spine chain (FK). pitch + = bend forward, roll + = lean to the right, twist + = turn to the right
   B.pelvis.position.set(...P.root);
-  const qYaw = qYPR(yaw, 0, 0); B.pelvis.quaternion.copy(qYaw.clone().multiply(rotYPR(P.pelvis)));
+  const qYaw = qYPR(yaw, 0, 0); if (P.pelvisQ) B.pelvis.quaternion.copy(P.pelvisQ); else B.pelvis.quaternion.copy(qYaw.clone().multiply(rotYPR(P.pelvis))); // pelvisQ: lying / any whole-body orientation
   const sp = P.spine || {}, br = Math.sin((f + Pn.C.seed) * 0.21) * (P.breath ?? 1) * 0.6;
   B.spine.quaternion.copy(qYPR((sp.twist || 0) * 0.45, -(sp.pitch || 0) * 0.5, (sp.roll || 0) * 0.5));
   B.chest.quaternion.copy(qYPR((sp.twist || 0) * 0.55, -(sp.pitch || 0) * 0.5 - br, (sp.roll || 0) * 0.5));
@@ -87,7 +87,7 @@ export function posePerson(Pn, P, f) {
   // hands: finger poses (grip results are already in P.hands[s] as finger curls)
   for (const s of ["R", "L"]) { const h = (P.hands && P.hands[s]) || "relaxed"; const hp = typeof h === "string" ? HANDPOSE[h] || HANDPOSE.relaxed : h; applyHand(skel, s, hp); }
   Pn.group.updateMatrixWorld(true);
-  for (const u of Pn.updaters) u(P, f);
+  if (!P.noUpd) for (const u of Pn.updaters) u(P, f); // noUpd: a quick skeleton-only pass (the world reads hands / head from it)
   Pn.lastPose = P; Pn.lastF = f;
 }
 // body colliders for the arms: the legs (thigh + shin capsules, clothes included) and the torso (its own sections, in pelvis space)
@@ -161,7 +161,7 @@ function solveLeg(Pn, P, s) {
   setWorldQ(B["thigh" + s], deltaQ(restTh, [0, 1, 0], th, kneeFwd));
   const shUp = perp(V.mul(kneeFwd, 1), sh) || perp(fw, sh); setWorldQ(B["shin" + s], deltaQ(restSh, [0, 1, 0], sh, shUp));
   // foot: flat on its yaw, pitched by footPitch (+ toes up / heel down), toe bend at the ball
-  const fq = qYPR(yaw, Lg.pitch || 0, 0); setWorldQ(B["foot" + s], fq);
+  const fq = Lg.footQ || qYPR(yaw, Lg.pitch || 0, 0); setWorldQ(B["foot" + s], fq);
   B["toe" + s].quaternion.copy(qYPR(0, Lg.toe || 0, 0));
   Pn.ankle = Pn.ankle || {}; Pn.ankle[s] = r.end;
 }
