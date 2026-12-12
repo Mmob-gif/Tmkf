@@ -1,0 +1,7 @@
+# local render output and caches (kept out of git)
+deliver/baba_v3/frames/
+deliver/baba_v3/work/
+deliver/baba_v3/baba_v3.mp4
+__pycache__/
+*.pyc
+skill/tricky-sawal-video/engine/node_modules
