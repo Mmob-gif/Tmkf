@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"../lib/three.module.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { initRenderer } from "../core/render.js";
+import { makeKit } from "../kits/kit.js";
+import "../kits/all.js";
+initRenderer();
+const q = new URLSearchParams(location.search); const k = makeKit(q.get("kind") || "car"); k.place([0, 0, 0]);
+k.group.traverse((m) => { if (!m.isMesh) return; const b = new THREE.Box3().setFromObject(m); const s = b.getSize(new THREE.Vector3()); if (!isFinite(s.x) || s.length() > 1500 || isNaN(b.min.x)) console.log("BAD", m.name, m.parent?.name, JSON.stringify(b.min), JSON.stringify(b.max), m.geometry.type); });
+const bb = new THREE.Box3().setFromObject(k.group); console.log("bb", JSON.stringify(bb.min), JSON.stringify(bb.max));
+window.done = true;
+</script></body></html>

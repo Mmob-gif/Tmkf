@@ -77,10 +77,18 @@ export function extrude(pts, depth, o = {}) {
   if (pl === "xz" || pl === "yz") flipIfInside(g);
   return g;
 }
-function flipIfInside(g) { g.computeVertexNormals(); return g; }
+// a mirrored extrude comes out inside-out (faces wound inwards): measure the signed volume and turn it right side out
+function flipIfInside(g) {
+  const P = g.attributes.position, I = g.index; let v = 0; const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const n = I ? I.count : P.count; for (let i = 0; i < n; i += 3) { const i0 = I ? I.getX(i) : i, i1 = I ? I.getX(i + 1) : i + 1, i2 = I ? I.getX(i + 2) : i + 2;
+    a.fromBufferAttribute(P, i0); b.fromBufferAttribute(P, i1); c.fromBufferAttribute(P, i2); v += a.dot(b.cross(c)); }
+  if (v < 0) { if (I) { for (let i = 0; i < I.count; i += 3) { const t = I.getX(i + 1); I.setX(i + 1, I.getX(i + 2)); I.setX(i + 2, t); } I.needsUpdate = true; }
+    else for (const k of Object.keys(g.attributes)) { const A = g.attributes[k], s = A.itemSize; for (let i = 0; i < A.count; i += 3) for (let j = 0; j < s; j++) { const t = A.array[(i + 1) * s + j]; A.array[(i + 1) * s + j] = A.array[(i + 2) * s + j]; A.array[(i + 2) * s + j] = t; } A.needsUpdate = true; } }
+  g.computeVertexNormals(); return g;
+}
 // a tube along a 3D curve with radius r (number or fn(t 0..1)); o.closed for rings; o.cap closes the ends with half spheres
 export function tube(points, r, o = {}) {
-  const curve = points.isCurve ? points : new THREE.CatmullRomCurve3(points.map((p) => (p.isVector3 ? p : new THREE.Vector3(p[0], p[1], p[2]))), !!o.closed, o.ctype || "catmullrom", o.tension ?? 0.5);
+  const curve = points.isCurve || points.getPointAt ? points : new THREE.CatmullRomCurve3(points.map((p) => (p.isVector3 ? p : new THREE.Vector3(p[0], p[1], p[2]))), !!o.closed, o.ctype || "catmullrom", o.tension ?? 0.5);
   const tseg = o.tseg ?? Math.max(8, Math.round(curve.getLength() / (o.step ?? 2))), rseg = o.rseg ?? 10;
   const frames = curve.computeFrenetFrames(tseg, !!o.closed);
   const pos = [], idx = [], uv = [];

@@ -40,7 +40,7 @@ function builder(inst) {
     turn180() { for (const c of [...K.root.children]) { c.position.set(-c.position.x, -c.position.y, c.position.z); c.rotation.z += Math.PI; }
       const f = (p) => (p ? [-p[0], -p[1], p[2]] : p); for (const a of Object.values(inst.anchors)) { a.at = f(a.at); } for (const s of inst.seats) s.at = f(s.at); for (const c of inst.colliders) c.c = f(c.c);
       for (const g of Object.values(inst.grips)) { g.at = f(g.at); g.into = f(g.into); g.thumb = f(g.thumb); if (g.prim) { g.prim.c = f(g.prim.c); if (g.prim.axis) g.prim.axis = f(g.prim.axis); } } },
-    light(name, col, intensity, dist, at, parent) { /* intensity ~ brightness added at 1 m (falls off as 1/d, never closer than 'near' cm) */ const l = new THREE.PointLight(col, intensity * 100, dist, 1); l.position.set(...at); l.userData.near = 0; l.position.set(...at); (parent || K.root).add(l); inst.parts[name] = l; l.userData.base = intensity; return l; },
+    light(name, col, intensity, dist, at, parent) { /* intensity ~ brightness added at 1 m (falls off as 1/d, never closer than 'near' cm) */ const l = new THREE.PointLight(col, intensity * 100, dist, 1); l.position.set(...at); l.userData.near = 0; l.position.set(...at); (parent || K.root).add(l); inst.parts[name] = l; l.userData.base = intensity * 100; return l; },
   };
   return K;
 }
@@ -62,7 +62,13 @@ export function makeKit(kind, o = {}) {
   inst.toWorld = (p) => { group.updateMatrixWorld(true); const v = new THREE.Vector3(...p).applyMatrix4(group.matrixWorld); return [v.x, v.y, v.z]; };
   inst.dirWorld = (d) => { group.updateMatrixWorld(true); const v = new THREE.Vector3(...d).transformDirection(group.matrixWorld); return [v.x, v.y, v.z]; };
   inst.yawWorld = () => { const e = new THREE.Euler().setFromQuaternion(group.getWorldQuaternion(new THREE.Quaternion()), "ZXY"); return -e.z / D2R; };
-  inst.anchorWorld = (name) => { const a = inst.anchors[name]; if (!a) throw new Error(inst.id + " has no anchor " + name + " (has: " + Object.keys(inst.anchors).join(", ") + ")"); return { at: inst.toWorld(a.at), yaw: inst.yawWorld() + (a.yaw || 0), size: a.size, a }; };
+  inst.anchorWorld = (name) => { const a = inst.anchors[name]; if (!a) throw new Error(inst.id + " has no anchor " + name + " (has: " + Object.keys(inst.anchors).join(", ") + ")"); return { at: a.pivot ? inst.pointWorld(a.at, a.pivot) : inst.toWorld(a.at), yaw: inst.yawWorld() + (a.yaw || 0), size: a.size, a }; };
+  // a grip / anchor may live on a moving part ({ pivot: "handle" }): then its at / into / thumb are in that pivot's frame
+  const frameOf = (pv) => { const o = pv ? inst.pivots[pv] || inst.parts[pv] : group; o.updateMatrixWorld(true); return o.matrixWorld; };
+  inst.pointWorld = (p, pv) => { const v = new THREE.Vector3(...p).applyMatrix4(frameOf(pv)); return [v.x, v.y, v.z]; };
+  inst.dirWorldOf = (d, pv) => { const v = new THREE.Vector3(...d).transformDirection(frameOf(pv)); return [v.x, v.y, v.z]; };
+  inst.gripWorld = (name) => { const g = inst.grips[name]; if (!g) throw new Error(inst.id + " has no grip " + name + " (has: " + Object.keys(inst.grips).join(", ") + ")");
+    return { at: inst.pointWorld(g.at, g.pivot), into: inst.dirWorldOf(g.into, g.pivot), thumb: inst.dirWorldOf(g.thumb, g.pivot), style: g.style, g }; };
   inst.seatWorld = (id) => { const s = typeof id === "number" ? inst.seats[id] : inst.seats.find((x) => x.id === id) || inst.seats[0]; return { at: inst.toWorld(s.at), yaw: inst.yawWorld() + (s.yaw || 0), s }; };
   // colliders in world space: boxes become oriented boxes { c, axes: [x, y, z], h }
   inst.worldColliders = () => { group.updateMatrixWorld(true); const m = group.matrixWorld, q = group.getWorldQuaternion(new THREE.Quaternion());
