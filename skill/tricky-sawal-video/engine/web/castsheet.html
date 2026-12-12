@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css"></head><body style="margin:0;background:#000">
+<canvas id="c"></canvas>
+<script>const ASPECT = "16x9";</script>
+<script src="core.js"></script><script src="rig.js"></script><script src="human.js"></script><script src="creatures.js"></script><script src="crowd.js"></script><script src="actions.js"></script><script src="scenery.js"></script>
+<script src="cast.js"></script>
+<script>
+// castsheet.html?ids=A,B  -> every view of each listed creature (CAST[id]) side by side, one row per creature, + a walk/talk pose row
+(async () => {
+  await document.fonts.load("800 40px 'Baloo 2'", "अ A");
+  const ids = (new URLSearchParams(location.search).get("ids") || Object.keys(CAST).join(",")).split(",");
+  const rows = ids.length, cellH = 420, cellW = 300;
+  const views = ids.map((id) => Object.keys(CAST[id].views));
+  const cols = Math.max(...views.map((v) => v.length)) + 2;
+  cv.width = cols * cellW; cv.height = rows * (cellH + 60) + 20;
+  g.fillStyle = "#f6efe2"; g.fillRect(0, 0, cv.width, cv.height);
+  ids.forEach((id, r) => { const C = CAST[id], y0 = r * (cellH + 60) + 20;
+    textC(C.name, 20, y0 + 20, 34, "#2b2b3a", 800, "left");
+    const vs = views[r]; [...vs, vs[0], vs[0]].forEach((v, i) => { const cx = i * cellW + cellW / 2, gy = y0 + cellH + 20;
+      g.fillStyle = i % 2 ? "#efe6d4" : "#f3ebdc"; g.fillRect(i * cellW, y0 + 40, cellW, cellH);
+      const st = i === vs.length ? { mode: "walk", f: 5 } : i === vs.length + 1 ? { talk: 1, f: 9, expr: "smile" } : {};
+      sheetCell(C, v, cx, gy, cellH - 40, st.f || 0, Object.assign({ cellW }, st));
+      textC(i < vs.length ? v : i === vs.length ? "walk" : "talk", cx, y0 + 60, 24, "#6b6b7a", 600); }); });
+  window.done = true;
+})();
+</script></body></html>

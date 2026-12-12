@@ -1,0 +1,51 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css"></head><body style="margin:0;background:#000">
+<canvas id="c"></canvas>
+<script>const ASPECT = "16x9";</script>
+<script src="core.js"></script><script src="w3d.js"></script><script src="objects.js"></script><script src="fx.js"></script>
+<script src="puppet.js"></script><script src="face.js"></script><script src="cloth.js"></script>
+<script>
+(async () => {
+  await document.fonts.load("800 40px 'Baloo 2'", "अ A");
+  const q = new URLSearchParams(location.search), test = q.get("t") || "turn";
+  const SW = 3840, SH = 2160; cv.width = SW; cv.height = SH;
+  const baba = PERSON({ id: "baba", gender: "m", age: "elder", height: 170, build: "thin", skin: "#c98e62", hair: { style: "jata", col: "#b8b0a2" }, beard: { kind: "long", col: "#efece6" },
+    top: { kind: "robe", col: "#d9832e" }, over: { kind: "shawl", col: "#b5562a" }, shoes: { kind: "bare" }, acc: ["mala"] });
+  const nisha = PERSON({ id: "nisha", gender: "f", age: "adult", height: 160, skin: "#e2ad85", hair: { style: "ponytail", col: "#2a1a14" }, top: { kind: "kurti", col: "#5aa0c8", sleeve: "long" }, bottom: { kind: "pants", col: "#2f3550" }, over: { kind: "coat", col: "#f4f4f0" }, acc: ["stethoscope", "earrings", "watch"] });
+  const kabir = PERSON({ id: "kabir", gender: "m", height: 176, skin: "#d7a27a", hair: { style: "side", col: "#1e1612" }, top: { kind: "jacket", col: "#4b5d3a", sleeve: "long" }, bottom: { kind: "jeans", col: "#2c3e66" }, shoes: { kind: "shoes", col: "#3a2a20" } });
+  baba.wear = { bandageOn: true, wound: true, fresh: true, oily: false };
+  const cast = [baba, nisha, kabir];
+  const cells = []; // [cam yaw offset deg, pitch, label]
+  const angles = [0, 45, 90, 135, 180, 225, 270, 315];
+  function floor() { drawBox(T3.id(), [0, 0, -1], [600, 600, 1], "#cdbb9a", { tones: 3 }); }
+  function scene(f, pose) {
+    g.fillStyle = "#e9e2d2"; g.fillRect(0, 0, W, H); floor();
+    ITEMS = [];
+    cast.forEach((C, i) => { const x = (i - 1) * 95; const S = solvePerson(C, pose(C, [x, 0, 0])); groundShadow([x, 0], 26, 18, 0, 0.2); addItem({ name: C.id, hull: { c: [x, 0, C.M.H / 2], yaw: 0, h: [30, 20, C.M.H / 2] }, draw: () => drawPersonNow(C, S, f) }); });
+    for (const it of sortItems(ITEMS)) it.draw();
+  }
+  const zoomT = q.get("z") === "1";
+  if (zoomT) { // one row per character, 8 angles, camera on that character's chest / head
+    const cw = SW / 8, ch = SH / 3;
+    cast.forEach((C, row) => angles.forEach((a, col) => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(col * cw, row * ch, cw, ch); g.clip();
+      const sc = ch / H; g.setTransform(sc, 0, 0, sc, col * cw + (cw - W * sc) / 2, row * ch);
+      const c0 = [(cast.indexOf(C) - 1) * 95, 0], dist = 230, p = [c0[0] - Math.sin(a * D2R) * dist, c0[1] - Math.cos(a * D2R) * dist, 150];
+      LIGHT.key = V3.norm([-0.6, -0.5, 0.65]); CAM.look(p, [c0[0], c0[1], C.M.H * 0.78], 50);
+      g.fillStyle = "#e9e2d2"; g.fillRect(0, 0, W, H); drawBox(T3.id(), [0, 0, -1], [3000, 3000, 1], "#cdbb9a");
+      const P = standPose(C, [c0[0], c0[1], 0], 0); P.face = { expr: ["calm", "worried", "angry"][row] }; if (C.id === "nisha") { P.arms.R = { fk: { fwd: 40, side: 10, elbow: 70 }, hand: { pose: "phone" } }; }
+      drawPersonNow(C, solvePerson(C, P), 12); g.restore(); g.setTransform(1, 0, 0, 1, 0, 0); textC(`${C.id} cam ${a}`, col * cw + 110, row * ch + 26, 24, "#333", 700); }));
+    window.done = true; return;
+  }
+  const cw = SW / 4, ch = SH / 4;
+  for (let i = 0; i < 16; i++) {
+    const a = angles[i % 8], row = Math.floor(i / 4), col = i % 4; const high = i >= 8;
+    g.setTransform(cw / W, 0, 0, ch / H, col * cw, row * ch);
+    const zoom = q.get("z") === "1"; const dist = zoom ? 190 : 520, el = zoom ? (high ? 170 : 150) : high ? 260 : 120; const yawC = a; const p = [Math.sin(yawC * D2R) * -dist, Math.cos(yawC * D2R) * -dist, el];
+    LIGHT.key = V3.norm([-0.6, -0.5, 0.65]);
+    CAM.look(p, zoom ? [-95, 0, 140] : [0, 0, 95], zoom ? 50 : 35);
+    const pose = (C, pos) => { const P = standPose(C, pos, 0); if (C.id === "nisha") { P.arms.R = { fk: { fwd: 40, side: 10, elbow: 70 }, hand: { pose: "phone" } }; } if (C.id === "kabir") { P.arms.L = { fk: { fwd: 70, side: 20, elbow: 20 }, hand: { pose: "point" } }; P.face = { expr: "angry" }; } if (C.id === "baba") { P.face = { expr: "calm" }; } return P; };
+    scene(10 + i, pose);
+    g.setTransform(1, 0, 0, 1, 0, 0); textC(`cam ${a}°${high ? " high" : ""}`, col * cw + 120, row * ch + 30, 26, "#333", 700);
+  }
+  window.done = true;
+})().catch((e) => { console.error(e.stack); window.done = true; });
+</script></body></html>
