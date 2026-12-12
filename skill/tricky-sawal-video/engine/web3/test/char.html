@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../fonts.css"></head><body style="margin:0;background:#222">
+<canvas id="sheet"></canvas>
+<script type="importmap">{"imports":{"three":"../lib/three.module.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { initRenderer, draw, CFG } from "../core/render.js";
+import { buildEnv } from "../core/env.js";
+import { PERSON, buildPerson } from "../char/person.js";
+import { box, mesh } from "../core/geo.js";
+import { toon } from "../core/mat.js";
+import { fwdOf, V } from "../core/util.js";
+const q = new URLSearchParams(location.search); const which = (q.get("who") || "nisha,baba,kabir,guard,girl").split(","); const views = (q.get("views") || "0,45,90,180").split(",").map(Number);
+const cast = {
+  nisha: PERSON({ id: "nisha", sex: "f", age: 27, H: 160, skin: "#c99a74", hair: { style: "bun", col: "#1c1411" }, face: { bindi: true }, outfit: [{ kind: "scrubs", col: "#4f86b8" }, { kind: "pants", col: "#34405e" }, { kind: "labcoat", col: "#f2f3f5" }, { kind: "shoes", col: "#3a3030" }], acc: [{ kind: "stethoscope" }, { kind: "earrings", style: "stud" }, { kind: "watch", hand: "L" }] }),
+  baba: PERSON({ id: "baba", sex: "m", age: 70, H: 172, build: "slim", skin: "#b98055", hair: { style: "jata", col: "#b9b4aa" }, beard: { style: "long", col: "#dedad2", len: 0.16 }, face: { tika: true, tilak: true, wrinkles: true }, outfit: [{ kind: "robe", col: "#e08a2c" }, { kind: "shawl", col: "#c4581f", over: "L" }], acc: [{ kind: "mala", beads: 54 }, { kind: "bandage" }], marks: { wound: { x: 0.2, z: 0.52, len: 0.3 } } }),
+  kabir: PERSON({ id: "kabir", sex: "m", age: 30, H: 173, skin: "#b88660", hair: { style: "short", col: "#18120e" }, beard: { style: "stubble" }, outfit: [{ kind: "tshirt", col: "#3f5e3a", sleeve: "long" }, { kind: "jeans", col: "#2a3a66" }, { kind: "sandals", col: "#5a3d28" }] }),
+  guard: PERSON({ id: "guard", sex: "m", age: 52, H: 168, build: "heavy", skin: "#a8744e", hair: { style: "short", col: "#3a3330" }, moustache: { col: "#2a2420" }, outfit: [{ kind: "shirt", col: "#8a7a4e", sleeve: "short" }, { kind: "pants", col: "#6e6240" }, { kind: "shoes", col: "#2b2320" }], acc: [{ kind: "topi", col: "#2c3166" }] }),
+  girl: PERSON({ id: "girl", sex: "f", age: 9, H: 128, skin: "#c69670", hair: { style: "braid", col: "#1b1310" }, face: { bindi: true }, outfit: [{ kind: "frock", col: "#e07aa0" }, { kind: "sandals", col: "#d04a6a" }], acc: [{ kind: "earrings", style: "stud" }, { kind: "bangles", n: 2 }] }),
+};
+initRenderer();
+const scene = new THREE.Scene(); const env = buildEnv(scene, q.get("env") || "day", { noRidges: true });
+scene.add(mesh(box(2000, 2000, 2, { base: false }), toon("#b8b0a0"), { at: [0, 0, -1] }));
+const people = which.map((id) => { const P = buildPerson(cast[id]); scene.add(P.group); return P; });
+const hide = (q.get("hide") || "").split(",").filter(Boolean); const only = (q.get("only") || "").split(",").filter(Boolean);
+for (const P of people) P.group.traverse((o) => { if (!o.isMesh) return; if (hide.some((h) => o.name.startsWith(h))) o.visible = false; if (only.length && !only.some((h) => o.name.startsWith(h))) o.visible = false; });
+window.names = people.map((P) => { const n = []; P.group.traverse((o) => o.isMesh && n.push(o.name)); return n; });
+const cam = new THREE.PerspectiveCamera(30, CFG.W / CFG.H, 5, 200000);
+const tileW = 480, tileH = 760; const sheet = document.getElementById("sheet"); sheet.width = tileW * views.length; sheet.height = tileH * people.length; const sx = sheet.getContext("2d");
+const poseName = q.get("pose") || "rest";
+for (let pi = 0; pi < people.length; pi++) {
+  const P = people[pi]; people.forEach((o) => (o.group.visible = o === P)); const M = P.M;
+  const pose = { root: [0, 0, M.zHip + 0.012 * M.H], yaw: 0, wear: {} };
+  if (poseName === "arms") { pose.arms = { R: { fk: { fwd: 60, side: 10, elbow: 70 } }, L: { fk: { fwd: 20, side: 35, elbow: 20 } } }; pose.hands = { R: "fist", L: "open" }; pose.spine = { pitch: 8 }; pose.head = { twist: 20 }; }
+  if (poseName === "step") { const H = M.H; pose.legs = { R: { ankle: [0.05 * H, 0.16 * H, M.zAnkle + 3], pitch: 15 }, L: { ankle: [-0.05 * H, -0.14 * H, M.zAnkle + 1], pitch: -10, toe: 25 } }; pose.root = [0, 0.01 * H, M.zHip - 0.02 * H]; }
+  P.pose(pose, 0);
+  const H = M.H; env.fitShadow([0, 0, 0], 300);
+  const zf = Number(q.get("z") || 0.52), span = Number(q.get("span") || 1.12), el = Number(q.get("el") || 0);
+  views.forEach((ang, vi) => { const d = H * 4.4, f = fwdOf(ang); cam.position.set(f[0] * d, f[1] * d, H * zf + H * 0.08 + d * Math.sin(el * Math.PI / 180)); cam.up.set(0, 0, 1); cam.lookAt(0, 0, H * zf); cam.fov = 2 * Math.atan((H * span / 2) / d) * 180 / Math.PI; cam.aspect = CFG.W / CFG.H; cam.updateProjectionMatrix();
+    draw(scene, cam, { ink: true }); const out = document.getElementById("c"); const cw = CFG.H * tileW / tileH; sx.drawImage(out, (CFG.W - cw) / 2, 0, cw, CFG.H, vi * tileW, pi * tileH, tileW, tileH); });
+}
+if (q.get("dbg")) for (const P of people) for (const d of P.drapes) if (d.pts) console.log(d.s.name, d.pts.map((r) => r.reduce((a, p) => a + Math.hypot(p[0], p[1]), 0) / r.length).map((v, i) => i + ":" + v.toFixed(1) + "@" + d.pts[i][0][2].toFixed(1)).join(" "));
+window.done = true;
+</script></body></html>
