@@ -178,6 +178,8 @@ function makeActor(W, C, opt) {
   A.look = (f0, f1, target, w = 1) => { A.looks.push({ f0, f1, target, w }); return A; };
   A.face = (f0, expr, dur = 1e6) => { A.faces.push({ f0, f1: f0 + dur, expr }); return A; };
   A.say = (f0, f1, o = {}) => { A.says.push({ f0, f1, o }); return A; };
+  /* a hand (or both: "both") in the coat / trouser pocket from f0 to f1; it slides in over ~10 frames and out again */
+  A.pocket = (f0, f1, hand = "R", o = {}) => { (A.pockets ||= []).push({ f0, f1, hand, o }); return A; };
   A.wears = (f, st) => { A.wearList.push({ f, st }); return A; };
 
   // ---------------------------------------------------------------- compile: walk the segments in time, keeping the body state
@@ -270,6 +272,8 @@ function makeActor(W, C, opt) {
     A.cur.eyes = V.add(A.cur.headC, V.mul(fwdOf(A.cur.yaw), M.rH * 0.75)); };
   A.final = (f) => { const pose = Object.assign({}, A.bp); pose.arms = Object.assign({}, pose.arms); pose.hands = Object.assign({ R: "relaxed", L: "relaxed" }, pose.hands);
     for (const s of ["R", "L"]) { const ar = pose.arms[s]; if (!ar) continue; if (ar.rest) { const t = restHand(s, ar.rest); const w = ar.restW ?? 1; const m = w >= 1 ? t : mixT0(natural0(s), t, w); pose.arms[s] = { wrist: m.w, handQ: m.q, pole: t.pole }; if (w > 0.5) pose.hands[s] = "relaxed"; } }
+    for (const pk of A.pockets || []) { if (f < pk.f0 || f > pk.f1) continue; const e = clamp(Math.min(f - pk.f0, pk.f1 - f) / (pk.o.ease ?? 10));
+      for (const s of pk.hand === "both" ? ["R", "L"] : [pk.hand]) { if (e > 0.02) { pose.arms[s] = { pocket: { depth: (pk.o.depth ?? 1) * (0.25 + 0.75 * e) } }; pose.hands[s] = "relaxed"; } } }
     const held = handsAt(f, pose); pose.wear = wearAt(f); pose.face = faceAt(f); lookAt(f, pose); 
     pose.colliders = W.collidersNear ? W.collidersNear(A.cur.pelvis, 120) : null;
     if (pose.headOn) headOnArm(pose);

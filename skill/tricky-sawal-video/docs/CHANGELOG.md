@@ -96,3 +96,23 @@ The flat channel look, the formats, captions, the 20 % / 30 % mix, the quiz-mode
   - real bushes and rocks;
   - the godown with the chowkidar and the girl on their own cots.
 
+## v3.1: Ranjit's second check (realism pass)
+Every point from the seven screenshots, fixed and shown on a checkpoint sheet (`deliver/checkpoints/p*`):
+- **No flicker.** 2x supersampling, a shadow box snapped to texels per shot, a still grain, stable ink, no z-fighting; a flicker
+  test (`render3.mjs flicker`) measures it.
+- **Physics.** `phys/rope.js` (ropes, bead threads, tubes) and `phys/cloth.js` (blankets) with the posed body as a collider.
+- **Clothes as real layers.** Skin transfer and cover volumes: scrubs never show through a coat, no skin through cloth. A tailored
+  lab coat (lapels, collar, pockets). Hands go inside pockets (`A.pocket`). The stethoscope is a real stiff tube hanging round
+  the neck. Skirts, frocks and sarees hang under gravity with folds, also when lying down. A clothes kit of 29 presets
+  (medical, Nepali, Indian, school, work, wedding) with prints.
+- **Hair as locks.** Hair, beards, moustaches and brows are made of locks (no mud plaster, no box beard). The female face and
+  body read as female.
+- **Lips follow the words.** `say(f0, f1, { text })`: syllables to mouth shapes (Devanagari and Latin), blended.
+- **Malas.** 30 real strung types (beads on a thread, knots, guru bead, tassel) under rope physics; japa in the hand; a mala kit
+  (pile, coil, line, bowl, hang, frame) and a rack.
+- **Medical kit.** 47 clinic / hospital objects with working states (drip, ECG, BP mercury, lamps, lids, wheels).
+- **Sleep.** Natural sleeping poses with breathing (knee up, hand on the belly; a child curled); a child's head on a parent's arm
+  (`headOn`); one cot for the chowkidar and the girl, as the script says ("उनकी बाँह पर सिर रखे सो रही थी एक छोटी सी
+  बच्ची"); a razai dropped by cloth physics over both (`W.blanket`). Cot sizes. A bed kit of every size.
+- **Kitchen kit.** 33 working pieces (fire, steam, whistle, boil, doors, taps, roti that puffs).
+

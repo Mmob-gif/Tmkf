@@ -43,19 +43,62 @@ PERSON({ id: "nisha", sex: "f", age: 27, H: 160, build: "slim"|"avg"|"heavy", sk
   outfit: [ { kind, col, sleeve: "short"|"long"|"none", len: "hip"|"thigh"|"knee"|"calf"|"ankle", open, over: "L"|"R" } ],
   acc: [ { kind, ... } ], marks: { wound: { x, z, len } } })
 ```
-- **hair.style**: short, crew, receding, bald, long, bun, braid, ponytail, jata (sadhu's matted crown).
-  **beard.style**: stubble, short, full, long.
+- **hair.style**: short, crew, receding, bald, long, bun, braid, ponytail, jata (sadhu's matted crown). Hair is grown as LOCKS
+  (`char/locks.js`): tapering ribbons with strand lines that follow the style's flow from the crown whorl / parting, lying over
+  each other in three shades, never a smooth "mud" shell. **beard.style**: stubble, short, full, long (`len` in H, e.g. 0.16);
+  beards, moustaches and brows are locks too. Women (`sex: "f"`) get a female face (softer jaw, fuller lips, lashes, finer brows)
+  and body; check a new woman from the front, 3/4 and side.
 - **outfit kinds** (inner to outer): shirt, tshirt, blouse, vest, scrubs, kurta, sweater, jacket, labcoat, robe, frock, saree
   (pallu), salwar, dupatta, shawl, angavastram, sash; pants, trousers, jeans, pyjama, dhoti, shorts, skirt, petticoat;
   footwear: shoes, sneakers, boots, sandals, chappal, slippers, or `bare`.
-- **acc**: mala, bandage, stethoscope, earrings, bangles, watch, glasses, topi, turban.
+- **Clothes kit (`char/clothes.js`)**. A whole costume is one preset entry: `outfit: [{ kind: "doctor_coat", col, col2 }]`.
+  Presets: doctor_coat, doctor_scrubs, surgeon, nurse, nurse_dress, patient, ppe, ward_boy, lab_tech, pharmacist, daura_suruwal,
+  gunyu_cholo, kurta_pyjama, salwar_kameez, lehenga, saree_set, school_boy, school_girl, office, casual, hoodie_jeans, farmer,
+  lungi_vest, cook, police, guard, sadhu, bride_red, groom_sherwani. Extra kinds: gown, daura, cholo, suruwal, lungi, gunyu,
+  apron, patuka, sneakers, clogs. Garment options: `print` (check, plaid, stripe, pinstripe, dots, diamond, floral, dhaka, knit,
+  denim, paisley) with `col2`, `col3`, `tile` (cm per repeat); `pocket`, `buttons`, `ties`, `cuffs`, `neck`, `cross`, hood, tie,
+  zip, belt, drawstring.
+- **Layers never show through** (`char/cover.js`): each garment takes its bone weights from the skin under it, and any inner
+  triangle inside an outer garment's volume is removed at build time (no scrubs through a coat, no skin through a kurta). Long
+  skirts, saree, frock, robe and coat tails are DRAPED each frame under gravity with folds; lying down, gravity follows the body
+  (a frock never stands up). Coats are tailored (lapels, collar, patch pockets that bulge with a hand inside).
+- **acc**: mala, necklace, garland, bandage, stethoscope, earrings, bangles, watch, glasses, topi, turban; head / face / hand wear:
+  surgcap, bouffant, nursecap, mask (`style`: surgical, n95, cloth), faceshield, gloves, shoecovers, headscarf.
+  - **stethoscope** (`char/stetho.js`) is a real stiff tube on a rope: over the collar, falling by its own weight down both
+    sides, swinging and sliding on the coat when the wearer moves.
+  - **mala** (`char/malas.js`, 30 types in `MALA_TYPES`): beads strung on a thread with knots, guru bead and tassel, simulated
+    as a rope: `{ kind: "mala", type: "rudraksha_sadhu", beads: 80 }` lies on the chest and swings. Types: rudraksha,
+    rudraksha_sadhu, rudraksha_wrist, tulsi, tulsi_kanthi, sphatik, chandan, rakta_chandan, kamal_gatta, vaijayanti, haldi,
+    moti, moonga, firoza, navaratna, bodhi, sikh, tasbih, rosary, marigold, rose, jasmine, rajnigandha, jaimala, note,
+    mangalsutra, gold_chain, pearl_necklace, lei, glass_beads. Japa in the hand: `{ kind: "mala", type: "rudraksha", hand: "R",
+    japa: 1 }`: the loop hangs over the middle finger and the thumb pulls one bead per count.
 - **expressions** (`EXPR`): neutral calm smile happy laugh sad worried shocked surprised scared angry sly thinking pain sleepy
   tired determined disgust cry.
 - Check every new person: `test/char.html?ids=...` (8 angles + expressions). Gender, age and build must read from every side.
 
 ## 3. Objects — kits (`kits/kit.js`)
 Every object is a KIT. The full list, with each kit's anchors, seats, grips, states and uses, is **`docs/KITS_V3.md`**
-(generated from the code). A kit def:
+(generated from the code). The kit families (files in `kits/`):
+- `props.js`, `equipment.js`, `vehicles*.js`, `buildings.js`, `nature.js`, `fort.js`: the first 58 (cot sizes `single`, `wide`,
+  `child`, `double`, `pillowX`).
+- `malas.js`: `mala` lying as a `pile` (tangled), `coil`, `line`, in a `bowl`, on a `hang` nail, or as a garland on a photo
+  `frame`; `malaRack`. `o.type` is any MALA_TYPES name.
+- `medical.js` (47): examBed, hospitalBed, stretcher, wheelchair, stepStool, privacyScreen, medCabinet, instrumentTrolley,
+  bedsideLocker, ivStand (drip), oxygenCylinder, patientMonitor (live ECG), bpApparatus, bpDigital, weighScale, examLamp,
+  nebulizer, xrayViewer, eyeChart, bioBins, sharpsBox and the hand items (thermometer, oximeter, syringe, vial, ampoule,
+  tabletStrip, syrup, cottonRoll, bandageRoll, gauze, scissors, forceps, kidneyTray, injectionTray, cottonBall, glovesBox,
+  maskBox, sanitizer, glucometer, otoscope, torch, tongueDepressor, reflexHammer, tourniquet, rxPad, doctorDeskSet).
+- `beds.js`: bed (`size`: kid, single, double, queen, king or `W`/`L`; `style`: wood, carved, metal, box; `razai`: folded,
+  spread, false), crib (`side` drops, mobile turns), bunk, foldBed (`fold`), floorBed (gadda), palna (wooden cradle that
+  swings, or `style: "jhula"` cloth jholi on a spring), diwan, mosquitoNet, bedside (lamp).
+- `kitchen.js` (33): gasStove (`on: [b1, b2, b3]` flames), chulha (`fire`, smoke), induction, counter (sink, `water`, `doors`),
+  fridge (`door`), chimney, plateRack, spiceShelf, mixer (`on`), microwave (`door`, `on`, `t`), kettle (`boil`), waterFilter
+  (`tap`; `style: "ro"`), pressureCooker (`whistle`), kadhai (`food`, `sizzle`), tawa (`roti`: raw / cooking / puffed), pateela
+  (`lid`: on / ajar / off, `boil`), saucepan (`boil` chai), fryPan, casserole, tiffin, lota, jug, thali, cup, kulhad,
+  masalaDabba (`open`), jars, vegBasket, choppingBoard, knife, ladle (`type`: karchi, palta, jhara, chamcha), chaklaBelan
+  (`roll`, `rolling`), silBatta (`grind`).
+
+A kit def:
 ```js
 KIT.def("hydrant", { label: "fire hydrant", size: [w, d, h], place: "floor"|"surface"|"wall"|"hang"|"ground",
   states: { open: 0 }, uses: ["what a person can do with it"],
@@ -98,6 +141,9 @@ W.cue(f, "knock", { n, dur })        // sounds the world cannot infer. Implied s
                                      // (bare = soft, outdoors = dirt), sit / stand (chair), pickup / putdown, untie (cloth)
 W.fx("stream", f0, f1, { kit: "bottle", mouth: [0, 0, 26], to: [x, y, z], col })   // poured liquid with splash + puddle
 W.note(text)                         // a continuity note shown in QA
+W.blanket(id, { on: "cot", over: ["chow", "girl"], size: [across, along], at: [dx, dy], col, print: "razai"|"check"|"plain",
+  thick, dropH })                    // a razai / sheet dropped by cloth physics (phys/cloth.js) onto the bed, the sleepers' bodies
+                                     // and their clothes: it shows their shapes, hangs over the edges, never passes through
 W.groundAt(x, y) · W.groundUnder(x, y, r) · W.kitPos(id) · W.anchorAt([kit, anchor, off]) · W.seatOf("kit:seat")
 W.terrain (makeTerrain: heightAt, normalAt, groundUnder) · W.scene (add your own meshes: scatter, grassField, footprints)
 ```
@@ -107,7 +153,12 @@ Trees: neem, babool, mango, banyan, palm, dry. Rocks: boulder, slab, pile.
 
 ## 5. Actors (`W.actor(CAST.x, start)`)
 Start: `{ at: [x, y], yaw }` · `{ sit: "vchair", hands: "thigh"|"lap"|"desk:<kitId>" }` ·
-`{ lie: { on: "cot", side: "back"|"L"|"R", head: 0, at: [dx, dy], armOut: "R" } }`.
+`{ lie: { on: "cot", side: "back"|"L"|"R", head: 0, at: [dx, dy], armOut: "R", pose, knee, headOn } }`. Sleep is natural by
+default: on the back one knee is up and out (`knee: "R"|"L"`), the free hand rests on the belly, the head turns toward the out
+arm, and the chest breathes slowly. `pose: "curl"` (on a side) draws the knees up with both hands near the chin, as a child
+sleeps; `pose: "straight"` is the old stiff pose (only for a patient laid out). `headOn: { actor: "chow", arm: "L", u: 0.38 }`
+lays this sleeper's head on another sleeper's upper arm (add that actor first). Any kit with a `top` and a `head` anchor is a
+bed: cot, bed, floorBed, diwan, foldBed, bunk (`top2` / `head2` for the upper deck), hospitalBed, examBed.
 
 | body | |
 |---|---|
@@ -132,7 +183,8 @@ hand press that kit (QA) · `pour: { target, height }` · `throw: { obj, to, h, 
 |---|---|
 | `look(f0, f1, target, w)` | target = actor id, kit id, `[x,y,z]` (eyes + head + chest share the turn) |
 | `face(f, expr, dur)` | blends in and out |
-| `say(f0, f1)` | mouth moves only inside voice windows (visemes when given) |
+| `say(f0, f1, { text })` | lip-sync from the line's words (`char/lipsync.js`, Devanagari or Latin): m / b / p close the lips, f / v tuck the lower lip, o / u round, i / e spread, word gaps and `, . ? । !` close the mouth; shapes blend (co-articulation). Without text the mouth babbles plausibly inside the window, scaled by the voice envelope `W.visemes[id]` when given |
+| `pocket(f0, f1, "R"\|"L"\|"both", { depth, ease })` | the hand slides into the coat's hip pocket (the pocket bulges) or a trouser pocket under the shirt hem, and out again |
 | `wears(f, { bandage: "off" })` | wear states (untie a bandage, wet clothes...) |
 
 ## 6. Cameras — `SHOT` + `CAM` (`world/cam.js`)
@@ -160,3 +212,20 @@ QA checks every frame asked:
 - **line**: a conversation crossing the 180° line;
 - **story**: world notes (put down without a pickup, a state change without a cause).
 Target: **0 errors**. Every warning is fixed, or explained in `work/CONTINUITY.md`.
+
+## 8. Physics (`phys/`)
+Plain deterministic JS (the same render on every machine), stepped once per frame by the world (`SIMCLOCK`), so it can be
+re-rendered from any frame.
+- `ROPE({ pts, closed, r, bend, damp, friction, iters })` (`rope.js`): Verlet / XPBD chain; `pin(i, p)`, `step(dt, collide)`,
+  `settle(n, collide)`, `p`. Used by malas, the stethoscope, IV lines and hair tails.
+- `CLOTH({ nx, ny, at(i, j), r, iters, damp, friction, bend })` (`cloth.js`): a grid with structural, shear and bend
+  constraints; `drop(steps, collide)`, `mesh(mat, { thick })`. `beddingTex("razai"|"check"|"plain", col, canvasTex)`.
+- `bodyCollider(P, { pad })` (`bodycol.js`): the posed person (with clothes thickness) as a collider: `push(p, r)`,
+  `inside(p, r)`. `worldPush(colliders, groundZ)` does the same for kit colliders and the ground.
+
+## 9. Test pages and test stories
+- `test/char.html?who=nisha&outfit=doctor_coat&acc=mala:rudraksha:hand=R&pose=rest|arms|step|pocket|japa&mouths=rest,mm,aa`
+  (`outfit=-` keeps the person's own clothes and adds `acc`).
+- `test/kits.html?kinds=bed:bed:carved,gasStove&views=30,210&st={"on":[1,0]}` (`kind:type:style`).
+- `stories/test_sleep.js` (`?bed=bed:double:wood|floorBed:double`, `rw`, `rl`, `ry`, `gpose`, `cpose`, `headon=0`),
+  `stories/test_kitchen.js`, `stories/test_pocket.js`: render them with `&sheet=f1,f2&tw=640&cols=2`.
