@@ -12,6 +12,7 @@ import { toon, MAT, canvasTex } from "../core/mat.js";
 import { V, D2R, clamp, lerp, rng, shade } from "../core/util.js";
 import { torsoPoint, autoSkin, skinned, rigidSkin, headGeo } from "./body.js";
 import { headPt } from "./hair.js";
+import { wornMala } from "./malas.js";
 
 export function buildAcc(P) {
   const { C, M, skel, group, headG } = P, H = M.H, s = H / 170, hc = P.headC;
@@ -32,17 +33,7 @@ export function buildAcc(P) {
       const n = V.norm([Math.sin(16 * D2R) * 0.6, 1, 0]); const disc = merge([cyl(2.1 * s, 2.1 * s, 0.9 * s, { seg: 24 }), cyl(1.6 * s, 1.6 * s, 1.1 * s, { seg: 24 }).translate(0, 0, 0.2 * s)]); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...n));
       disc.applyQuaternion(q); const dc = V.add(c1, V.mul(n, 0.2 * s)); disc.translate(dc[0], dc[1], dc[2] - 1.6 * s); skinTo(disc, { chest: 1, spine: 0.6 }, metal, "stethDisc");
     }
-    if (a.kind === "mala") {
-      const nB = a.beads ?? 54, to = (a.to ?? 0.66) * H, br = (a.r ?? 0.72) * s; const ctl = [];
-      // the string: round the back of the neck on the collar, then a U down the chest (lies on the cloth)
-      for (let i = 0; i <= 48; i++) { const u = i / 48; let ph, z; if (u < 0.3) { ph = lerp(-60, -180, u / 0.3); z = M.zNeck + 0.006 * H; } else if (u < 0.7) { const w = (u - 0.5) / 0.2; ph = lerp(-55, 55, (u - 0.3) / 0.4); z = to + (M.zNeck - to) * Math.pow(Math.abs(Math.sin((ph * D2R) * 1.6)), 1.4); z = lerp(to, M.zNeck - 0.01 * H, Math.pow(Math.abs(ph) / 55, 1.6)); } else { ph = lerp(180, 60, (u - 0.7) / 0.3); z = M.zNeck + 0.006 * H; } ctl.push([ph > 180 ? ph - 360 : ph, z]); }
-      const curve = new THREE.CatmullRomCurve3(ctl.map(([ph, z]) => new THREE.Vector3(...torsoPoint(M, z, ph, E + br + 0.4 * s))), true, "centripetal");
-      const beads = [], rnd = rng(C.seed + 11); for (let i = 0; i < nB; i++) { const p = curve.getPointAt(i / nB); let b = sphere(br, { seg: 10, rows: 8 }); b = displace(b, br * 0.18, 1.6 / br, i, { oct: 2 }); b.translate(p.x, p.y, p.z); beads.push(b); }
-      const bottom = curve.getPointAt(0.5); const guru = sphere(br * 1.35, { seg: 12, rows: 9 }).translate(bottom.x, bottom.y + 0.3, bottom.z - br * 1.8);
-      const tas = merge([cyl(br * 0.6, br * 0.9, br * 3.2, { seg: 10 }).translate(bottom.x, bottom.y + 0.4, bottom.z - br * 4.4), sphere(br * 0.6, { seg: 8 }).translate(bottom.x, bottom.y + 0.4, bottom.z - br * 2.9)]);
-      skinTo(merge(beads), { chest: 1.2, neck: 0.6, spine: 0.4 }, toon(a.col || "#6b3a1f"), "malaBeads");
-      skinTo(merge([guru]), { chest: 1, spine: 0.6 }, toon(shade(a.col || "#6b3a1f", -0.1)), "malaGuru"); skinTo(tas, { chest: 1, spine: 0.6 }, toon(a.tassel || "#c2401c"), "malaTassel");
-    }
+    if (a.kind === "mala" || a.kind === "necklace" || a.kind === "garland") wornMala(P, a); // real strung beads on a thread (char/malas.js)
     if (a.kind === "earrings") { for (const sd of [-1, 1]) { const p = headPt(M, sd * 92, -22, 0.4); const g = a.style === "hoop" ? torus(1.1 * s, 0.18 * s, { rs: 6, ts: 16 }).rotateY(Math.PI / 2).translate(p[0], p[1], p[2] - 1.2 * s) : a.style === "jhumka" ? merge([sphere(0.45 * s, { seg: 8 }).translate(...p), cyl(0.3 * s, 0.9 * s, 1.2 * s, { seg: 12 }).translate(p[0], p[1], p[2] - 1.2 * s)]) : sphere(0.5 * s, { seg: 10 }).translate(...p);
       headG.add(mesh(g, toon(a.col || "#d9a520"), { name: "earring" })); } }
     if (a.kind === "bangles" || a.kind === "watch") { for (const sd of (a.kind === "watch" ? [a.hand || "L"] : ["R", "L"])) { const fa = skel.rest["foreArm" + sd], hd = skel.rest["hand" + sd], d = V.norm(V.sub(hd, fa)); const p = V.add(hd, V.mul(d, -2.2 * s)); const n = a.kind === "watch" ? 1 : a.n ?? 3; const parts = [];

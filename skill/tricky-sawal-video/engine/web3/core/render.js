@@ -4,7 +4,10 @@
 import * as THREE from "three";
 import { clamp } from "./util.js";
 
-export const CFG = Object.assign({ W: 1920, H: 1080, fps: 30 }, window.CONFIG || {});
+export const CFG = Object.assign({ W: 1920, H: 1080, fps: 30, ss: 2 }, window.CONFIG || {});
+// supersampling: the scene and the post pass run at ss x the output size, then the image is filtered down to W x H.
+// Thin edges (door frames, window bars, outlines, hair) then stay put from frame to frame instead of crawling (flicker).
+const SS = Math.max(1, Math.round(new URLSearchParams(location.search).get("ss") || CFG.ss)); const RW = CFG.W * SS, RH = CFG.H * SS;
 export let R = null; // { renderer, rt, post, quad, scene2, cam2, out2d }
 
 const POST_VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -65,16 +68,16 @@ void main(){
 export function initRenderer() {
   if (R) return R;
   const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(1); renderer.setSize(CFG.W, CFG.H, false);
+  renderer.setPixelRatio(1); renderer.setSize(RW, RH, false);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.id = "gl"; renderer.domElement.style.display = "none"; document.body.appendChild(renderer.domElement);
-  const depthTexture = new THREE.DepthTexture(CFG.W, CFG.H); depthTexture.type = THREE.FloatType;
-  const rt = new THREE.WebGLRenderTarget(CFG.W, CFG.H, { samples: 4, depthTexture, type: THREE.HalfFloatType });
+  const depthTexture = new THREE.DepthTexture(RW, RH); depthTexture.type = THREE.FloatType;
+  const rt = new THREE.WebGLRenderTarget(RW, RH, { samples: 4, depthTexture, type: THREE.HalfFloatType });
   rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
   const post = new THREE.ShaderMaterial({ vertexShader: POST_VS, fragmentShader: POST_FS, depthTest: false, depthWrite: false,
-    uniforms: { tColor: { value: rt.texture }, tDepth: { value: depthTexture }, res: { value: new THREE.Vector2(CFG.W, CFG.H) }, near: { value: 5 }, far: { value: 2e5 },
-      focus: { value: 300 }, blurFar: { value: 0 }, blurNear: { value: 0 }, dofOn: { value: 0 }, inkOn: { value: 1 }, inkW: { value: 1.6 }, inkDark: { value: 0.42 },
+    uniforms: { tColor: { value: rt.texture }, tDepth: { value: depthTexture }, res: { value: new THREE.Vector2(RW, RH) }, near: { value: 5 }, far: { value: 2e5 },
+      focus: { value: 300 }, blurFar: { value: 0 }, blurNear: { value: 0 }, dofOn: { value: 0 }, inkOn: { value: 1 }, inkW: { value: 1.6 * SS }, inkDark: { value: 0.42 },
       lift: { value: new THREE.Vector3(0, 0, 0) }, gain: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1.05 }, vig: { value: 0.22 }, grain: { value: 0.018 }, seed: { value: 0 }, bright: { value: 1 } } });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); quad.frustumCulled = false;
   const scene2 = new THREE.Scene(); scene2.add(quad); const cam2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -89,13 +92,13 @@ export function draw(scene, camera, o = {}) {
   const { renderer, rt, post, scene2, cam2, out2d } = initRenderer();
   const u = post.uniforms;
   u.near.value = camera.near; u.far.value = camera.far;
-  const dof = o.dof; u.dofOn.value = dof ? 1 : 0; if (dof) { u.focus.value = dof.focus; u.blurFar.value = dof.far ?? 6; u.blurNear.value = dof.near ?? dof.far ?? 6; }
+  const dof = o.dof; u.dofOn.value = dof ? 1 : 0; if (dof) { u.focus.value = dof.focus; u.blurFar.value = (dof.far ?? 6) * SS; u.blurNear.value = (dof.near ?? dof.far ?? 6) * SS; }
   u.inkOn.value = o.ink === false ? 0 : 1; u.inkDark.value = o.inkDark ?? 0.42;
-  const g = o.grade || {}; u.lift.value.set(...(g.lift || [0, 0, 0])); u.gain.value.set(...(g.gain || [1, 1, 1])); u.sat.value = g.sat ?? 1.05; u.vig.value = g.vig ?? 0.22; u.grain.value = g.grain ?? 0.016; u.bright.value = g.bright ?? 1;
-  u.seed.value = (o.f || 0) * 0.123;
+  const g = o.grade || {}; u.lift.value.set(...(g.lift || [0, 0, 0])); u.gain.value.set(...(g.gain || [1, 1, 1])); u.sat.value = g.sat ?? 1.05; u.vig.value = g.vig ?? 0.22; u.grain.value = g.grain ?? 0; u.bright.value = g.bright ?? 1;
+  u.seed.value = 0.5; // a fixed grain pattern: grain that changes every frame reads as flicker in a video
   renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera);
   renderer.setRenderTarget(null); renderer.render(scene2, cam2);
-  out2d.globalAlpha = 1; out2d.drawImage(renderer.domElement, 0, 0, CFG.W, CFG.H);
+  out2d.globalAlpha = 1; out2d.imageSmoothingEnabled = true; out2d.imageSmoothingQuality = "high"; out2d.drawImage(renderer.domElement, 0, 0, CFG.W, CFG.H);
   return out2d;
 }
 export const jpeg = (q = 0.92) => R.out.toDataURL("image/jpeg", q);

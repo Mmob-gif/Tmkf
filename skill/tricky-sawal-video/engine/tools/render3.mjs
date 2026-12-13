@@ -3,6 +3,8 @@
 //   node render3.mjs frames <dir> <outDir> "0-1470"                 frames via window.renderFrame(f) -> outDir/f0000.jpg (RESUME=1 skips done)
 //   node render3.mjs qa <dir> <qa.json> ["0-1470"]                  window.runQA(frames) -> report (every frame checked by default)
 //   node render3.mjs cues <dir> <cues.json>                         window.exportCues() -> sound cue list
+//   node render3.mjs flicker <dir> <out.json> "0-1470"              frames with a still camera drawn twice (f, f+1) without the people:
+//                                                                   any pixel change there is flicker (or an object really moving)
 // <dir> is the folder served as the web root (the project's web/ folder, which holds engine/ + the story files).
 import http from "node:http";
 import fs from "node:fs";
@@ -47,5 +49,9 @@ try {
   } else if (mode === "cues") {
     await page.goto(`http://127.0.0.1:${port}/${process.env.PAGE || "index.html"}`); await page.waitForFunction("window.ready === true || window.failed", null, { timeout: T });
     const cues = await page.evaluate(() => window.exportCues()); fs.writeFileSync(a1, JSON.stringify(cues, null, 1)); console.log(`wrote ${cues.length} cues`);
-  } else console.log("modes: page | frames | qa | cues");
+  } else if (mode === "flicker") {
+    await page.goto(`http://127.0.0.1:${port}/${process.env.PAGE || "index.html"}`); await page.waitForFunction("window.ready === true || window.failed", null, { timeout: T });
+    const rep = await page.evaluate((fr) => window.flickerTest(fr), parse(a2)); fs.writeFileSync(a1, JSON.stringify(rep, null, 1));
+    const bad = rep.filter((r) => r.changed > 40); console.log(`flicker: ${rep.length} still-camera frame pairs, ${bad.length} with changes`); for (const r of bad.slice(0, 40)) console.log("  f" + r.f, r.shot, r.changed + " px", JSON.stringify(r.box));
+  } else console.log("modes: page | frames | qa | cues | flicker");
 } finally { await browser.close(); server.close(); }

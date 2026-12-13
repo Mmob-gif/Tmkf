@@ -66,8 +66,13 @@ export function buildEnv(scene, preset = "day", over = {}) {
   key.position.copy(kd).multiplyScalar(3000); key.target.position.set(0, 0, 0); scene.add(key, key.target);
   key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 1.2; key.shadow.radius = 3;
   const sc = key.shadow.camera; sc.left = -800; sc.right = 800; sc.top = 800; sc.bottom = -800; sc.near = 10; sc.far = 8000;
-  // keep the shadow map around what the camera looks at (sharp shadows where they matter)
-  const fitShadow = (center, radius = 800) => { key.target.position.set(center[0], center[1], center[2] || 0); key.position.copy(kd).multiplyScalar(4000).add(key.target.position);
-    sc.left = -radius; sc.right = radius; sc.top = radius; sc.bottom = -radius; sc.far = 9000; sc.updateProjectionMatrix(); key.target.updateMatrixWorld(); };
+  // keep the shadow map around what the camera looks at (sharp shadows where they matter). The box size comes in steps and its
+  // centre is snapped to whole shadow-map texels in the light's own frame, so a moving camera never makes shadow edges swim.
+  const lz = kd.clone(), lx = new THREE.Vector3(0, 0, 1).cross(lz); if (lx.lengthSq() < 1e-6) lx.set(1, 0, 0); lx.normalize(); const ly = lz.clone().cross(lx).normalize();
+  const fitShadow = (center, radius = 800) => { const R = Math.max(400, Math.ceil(radius / 200) * 200), tex = (2 * R) / key.shadow.mapSize.x;
+    const c = new THREE.Vector3(center[0], center[1], center[2] || 0); const a = Math.round(c.dot(lx) / tex) * tex, b = Math.round(c.dot(ly) / tex) * tex, d = c.dot(lz);
+    const cs = lx.clone().multiplyScalar(a).add(ly.clone().multiplyScalar(b)).add(lz.clone().multiplyScalar(d));
+    key.target.position.copy(cs); key.position.copy(kd).multiplyScalar(4000).add(cs);
+    sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.far = 9000; sc.updateProjectionMatrix(); key.target.updateMatrixWorld(); key.updateMatrixWorld(); };
   return { E, key, amb, fitShadow };
 }

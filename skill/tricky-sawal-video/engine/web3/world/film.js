@@ -22,7 +22,8 @@ export function FILM(o = {}) {
   const specOf = (s, f) => (typeof s.cam === "function" ? s.cam(f, f - s.a, s.world) : s.cam);
   window.renderFrame = (f) => { const s = shotAt(f); if (!s) throw new Error("no shot at frame " + f); const W = s.world; W.update(f);
     const spec = specOf(s, f); aimCamera(cam, spec, CFG.W / CFG.H); const fd = focusDist(W, cam, s.dof, f);
-    W.env.fitShadow(spec.shadowAt || spec.look, s.shadowR || clamp(cam.position.distanceTo(new THREE.Vector3(...spec.look)) * 0.9, 400, 6000));
+    if (s._shR == null) s._shR = s.shadowR || clamp(cam.position.distanceTo(new THREE.Vector3(...spec.look)) * 1.1, 400, 6000); // one shadow box per shot
+    W.env.fitShadow(spec.shadowAt || spec.look, s._shR);
     for (const h of s.hide || []) if (W.actors[h]) W.actors[h].P.group.visible = false;
     const out = draw(W.scene, cam, { ink: true, dof: fd, grade: s.grade || W.o.grade, f });
     for (const h of s.hide || []) if (W.actors[h]) W.actors[h].P.group.visible = true;
@@ -30,6 +31,17 @@ export function FILM(o = {}) {
     if (s.ui) s.ui(out, f, f - s.a); if (o.ui) o.ui(out, f, s); return jpeg(); };
   window.exportCues = () => autoCues().filter((c) => { const s = shotAt(c.f); return !c.world || (s && s.world.id === c.world); }).sort((a, b) => a.f - b.f);
   window.runQA = (frames) => runQA(frames || [...Array(total).keys()], cam);
+  // flicker test: for frames whose camera does not move into the next frame, draw both frames with every person hidden and
+  // count the pixels that change. A still world must give a still picture; what changes (and is not a moving object) flickers.
+  window.flickerTest = (frames) => { const rep = []; const grab = (f) => { const s = shotAt(f), W = s.world; W.update(f); const spec = specOf(s, f); aimCamera(cam, spec, CFG.W / CFG.H);
+      if (s._shR == null) s._shR = s.shadowR || clamp(cam.position.distanceTo(new THREE.Vector3(...spec.look)) * 1.1, 400, 6000); W.env.fitShadow(spec.shadowAt || spec.look, s._shR);
+      for (const A of W.alist) A.P.group.visible = false; const o = draw(W.scene, cam, { ink: true, dof: focusDist(W, cam, s.dof, f), grade: s.grade || W.o.grade, f });
+      for (const A of W.alist) A.P.group.visible = true; return { px: o.getImageData(0, 0, CFG.W, CFG.H).data, spec: JSON.stringify([spec.pos, spec.look, spec.mm]) }; };
+    for (const f of frames) { const s = shotAt(f); if (!s || shotAt(f + 1) !== s) continue; const a = grab(f), b = grab(f + 1); if (a.spec !== b.spec) continue;
+      let n = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; for (let i = 0; i < a.px.length; i += 4) { const d = Math.abs(a.px[i] - b.px[i]) + Math.abs(a.px[i + 1] - b.px[i + 1]) + Math.abs(a.px[i + 2] - b.px[i + 2]);
+        if (d > 30) { n++; const x = (i / 4) % CFG.W, y = Math.floor(i / 4 / CFG.W); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }
+      rep.push({ f, shot: s.name, changed: n, box: n ? [x0, y0, x1, y1] : null }); }
+    return rep; };
   window.ready = true;
   return { cam, total };
 }
