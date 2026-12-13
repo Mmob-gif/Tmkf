@@ -53,7 +53,9 @@ export function transferSkin(geo, ref, o = {}) {
 export function addCover(P, c) { (P.covers = P.covers || []).push(c); return c; }
 const ev = (f, ...a) => (typeof f === "function" ? f(...a) : f);
 // the torso coordinates of a rest point: height, angle round the body (0 front, +90 right), radius from the section centre
-export function torsoCoord(M, p) { const q = torsoAt(M, p[2]), dy = p[1] - q.cy; return { z: p[2], phi: Math.atan2(p[0], dy) / D2R, r: Math.hypot(p[0], dy), q }; }
+// phi is torsoPoint's own section parameter (the section is a superellipse, so it is not the plain polar angle: necklines and openings line up exactly)
+export function torsoCoord(M, p) { const q = torsoAt(M, p[2]), dy = p[1] - q.cy, X = Math.abs(p[0]) / q.rx, Y = Math.abs(dy) / (dy > 0 ? q.ryF : q.ryB), e = q.p / 2;
+  return { z: p[2], phi: Math.atan2(Math.sign(p[0]) * Math.pow(X, e), Math.sign(dy || 1) * Math.pow(Y, e)) / D2R, r: Math.hypot(p[0], dy), q }; }
 const surfR = (M, z, phi, e) => { const q = torsoAt(M, z), tp = torsoPoint(M, z, phi, e); return Math.hypot(tp[0], tp[1] - q.cy); };
 // project a rest point on a limb polyline: t (0..1 along it) and the distance to it
 function limbCoord(pts, p) { let best = null, acc = 0; const L = []; for (let i = 0; i < pts.length - 1; i++) L.push(V.dist(pts[i], pts[i + 1])); const tot = L.reduce((a, b) => a + b, 0);

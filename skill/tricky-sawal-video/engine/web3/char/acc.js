@@ -14,12 +14,15 @@ import { torsoPoint, autoSkin, skinned, rigidSkin, headGeo } from "./body.js";
 import { headPt } from "./hair.js";
 import { wornMala } from "./malas.js";
 import { wornStethoscope } from "./stetho.js";
+import { buildWearAcc, tuckHair } from "./clothes.js";
 
 export function buildAcc(P) {
   const { C, M, skel, group, headG } = P, H = M.H, s = H / 170, hc = P.headC;
   const E = (P.neckEase ?? 2.0) + 0.6; // the outer clothes surface near the neck
   const skinTo = (geo, cand, mat, name, o) => { const m = skinned(autoSkin(geo, skel, cand, o), mat, skel, { name }); group.add(m); return m; };
+  if (P.hoodUp) tuckHair(P, "hood"); // a hood worn up: the hair is inside it
   for (const a of C.acc) {
+    if (buildWearAcc(P, a)) continue; // caps, masks, face shields, gloves, shoe covers, headscarves (char/clothes.js)
     if (a.kind === "stethoscope") wornStethoscope(P, a); // a real tube under gravity round the neck (char/stetho.js)
     if (a.kind === "mala" || a.kind === "necklace" || a.kind === "garland") wornMala(P, a); // real strung beads on a thread (char/malas.js)
     if (a.kind === "earrings") { for (const sd of [-1, 1]) { const p = headPt(M, sd * 92, -22, 0.4); const g = a.style === "hoop" ? torus(1.1 * s, 0.18 * s, { rs: 6, ts: 16 }).rotateY(Math.PI / 2).translate(p[0], p[1], p[2] - 1.2 * s) : a.style === "jhumka" ? merge([sphere(0.45 * s, { seg: 8 }).translate(...p), cyl(0.3 * s, 0.9 * s, 1.2 * s, { seg: 12 }).translate(p[0], p[1], p[2] - 1.2 * s)]) : sphere(0.5 * s, { seg: 10 }).translate(...p);

@@ -15,7 +15,10 @@ const cast = testCast();
 initRenderer();
 const scene = new THREE.Scene(); const env = buildEnv(scene, q.get("env") || "day", { noRidges: true });
 scene.add(mesh(box(2000, 2000, 2, { base: false }), toon("#b8b0a0"), { at: [0, 0, -1] }));
-const people = which.map((id) => { const P = buildPerson(cast[id]); scene.add(P.group); return P; });
+// outfit=preset,preset... (clothes kit presets, one person each, bodies taken from who= in turn); acc=a+b,c+d (per person); hair=style,...
+const outs = (q.get("outfit") || "").split(",").filter(Boolean), accs = (q.get("acc") || "").split(","), hairs = (q.get("hair") || "").split(",");
+const defs = outs.length ? outs.map((o, i) => { const b = cast[which[i % which.length]]; return Object.assign({}, b, { outfit: o === "-" ? b.outfit : o.split(/[+ ]/).map((k) => ({ kind: k })), acc: accs[i] ? accs[i].split(/[+ ]/).filter((k) => k !== "-").map((k) => { const [kind, style] = k.split(":"); return { kind, style }; }) : [], hair: hairs[i] ? Object.assign({}, b.hair, { style: hairs[i] }) : b.hair }); }) : which.map((id) => cast[id]);
+const people = defs.map((C) => { const P = buildPerson(C); scene.add(P.group); return P; });
 const hide = (q.get("hide") || "").split(",").filter(Boolean); const only = (q.get("only") || "").split(",").filter(Boolean);
 for (const P of people) P.group.traverse((o) => { if (!o.isMesh) return; if (hide.some((h) => o.name.startsWith(h))) o.visible = false; if (only.length && !only.some((h) => o.name.startsWith(h))) o.visible = false; });
 window.names = people.map((P) => { const n = []; P.group.traverse((o) => o.isMesh && n.push(o.name)); return n; });

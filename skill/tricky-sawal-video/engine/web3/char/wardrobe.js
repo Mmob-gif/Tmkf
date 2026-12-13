@@ -17,6 +17,8 @@ import { V, D2R, clamp, lerp, shade, sm } from "../core/util.js";
 import { torsoAt, torsoPoint, limbGeo, armPts, legPts, armRadius, legRadius, autoSkin, skinned, footGeo, rigidSkin } from "./body.js";
 import { transferSkin, addCover, skinnedPoints } from "./cover.js";
 import { panelGeo, rectPanel, seamPts, resample2 } from "./tailor.js";
+import { fabricMat, bodyUV, limbUV } from "./fabric.js";
+import { expandOutfit, baseKind, topExtras, drawstring } from "./clothes.js";
 
 const LEN = { tucked: 0.535, hip: 0.49, thigh: 0.42, knee: 0.3, calf: 0.16, ankle: 0.065, floor: 0.02 };
 const SLEEVE = { long: 0.985, "3q": 0.75, short: 0.34, cap: 0.16, none: 0 };
@@ -51,20 +53,21 @@ export function buildWardrobe(P) {
   const { C, M, skel, group } = P, H = M.H; let layer = 0; P.wear = { feet: "bare" };
   // layer order is physical, not the order written: tucked tops, then bottoms, then untucked tops, outerwear, wraps, footwear
   const rank = (g) => { const k = g.kind; if (["pants", "jeans", "shorts", "pyjama", "salwar", "trousers", "dhoti", "skirt", "petticoat", "saree"].includes(k)) return k === "saree" ? 1.5 : 1;
-    if (["labcoat", "jacket", "sweater", "vest"].includes(k)) return 3; if (["shawl", "angavastram", "dupatta", "sash"].includes(k)) return 4; if (["shoes", "boots", "sandals", "chappal"].includes(k)) return 5;
+    if (["labcoat", "jacket", "sweater", "vest"].includes(k)) return 3; if (k === "apron") return 3.6; if (["shawl", "angavastram", "dupatta", "sash", "patuka"].includes(k)) return 4; if (["shoes", "boots", "sandals", "chappal"].includes(k)) return 5;
     return g.tuck || g.len === "tucked" || k === "blouse" ? 0 : 2; };
-  const outfit = C.outfit.map((g, i) => [rank(g), i, g]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+  const outfit = expandOutfit(C.outfit).map(baseKind).map((g, i) => [rank(g), i, g]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
   for (const g of outfit) {
-    const k = g.kind, col = g.col || "#888", mat = toon(col, { side: "double" }), trim = toon(g.trim || shade(col, -0.18), { side: "double" }), fit = FIT[g.fit || "regular"];
+    const k = g.kind, col = g.col || "#888", mat = fabricMat(g, col), trim = toon(g.trim || shade(col, -0.18), { side: "double" }), fit = FIT[g.fit || "regular"];
     // ease (cm off the skin): small, because inner layers are hidden where covered (cover.js) and every layer bends alike
     const e0 = 0.45 + fit * 0.8 + layer * 0.55; layer++; const LAYER = layer;
     // a garment piece: bone weights copied from the skin under it (parts: which body pieces to copy from), tagged with its layer
-    const add = (geo, cand, name, m = mat, o2 = {}) => { const gg = P.skinRef && !o2.auto ? transferSkin(geo, P.skinRef, { parts: o2.parts || partsOf(cand), mix: o2.mix }) : autoSkin(geo, skel, cand);
+    const add = (geo, cand, name, m = mat, o2 = {}) => { if (m.map && m.userData.tile) { const nm = name || ""; if (/Sleeve|Cuff/.test(nm)) limbUV(geo, m.userData.tile, 0.33 * H, 36); else if (/Leg/.test(nm)) limbUV(geo, m.userData.tile, 0.45 * H, 56); else bodyUV(geo, m.userData.tile); }
+      const gg = P.skinRef && !o2.auto ? transferSkin(geo, P.skinRef, { parts: o2.parts || partsOf(cand), mix: o2.mix }) : autoSkin(geo, skel, cand);
       const mm = skinned(gg, m, skel, { name: name || k, part: k }); mm.userData.layer = LAYER; mm.userData.garment = k; group.add(mm); return mm; };
     const cover = (c) => addCover(P, Object.assign({ layer: LAYER, garment: k }, c));
     if (["shirt", "tshirt", "blouse", "scrubs", "kurta", "robe", "labcoat", "jacket", "sweater", "vest", "frock"].includes(k)) {
       P.neckEase = Math.max(P.neckEase || 0, e0 + 0.8);
-      const len = LEN[g.len || ({ kurta: "knee", robe: "ankle", labcoat: "knee", frock: "knee", blouse: "tucked", jacket: "hip", vest: "hip" }[k] || "hip")] * H;
+      const len = LEN[g.len || (g.tuck ? "tucked" : null) || ({ kurta: "knee", robe: "ankle", labcoat: "knee", frock: "knee", blouse: "tucked", jacket: "hip", vest: "hip" }[k] || "hip")] * H;
       const neck = g.neck || ({ shirt: "collar", tshirt: "round", blouse: "round", scrubs: "v", kurta: "mandarin", robe: "round", labcoat: "open", jacket: "collar", sweater: "round", vest: "v", frock: "scoop" }[k]);
       const isOpen = k === "labcoat" || (k === "jacket" && g.open !== false) || g.open;
       const tailored = neck === "open" && k !== "jacket" || g.lapels; const zBreak = (g.breakZ ?? 0.69) * H; // a tailored coat: notched lapels down to the top button, buttoned below
@@ -81,19 +84,21 @@ export function buildWardrobe(P) {
       const shellEase = (z, phi) => shellEase0(z) + bridge(z, phi);
       const frontMix = (p) => { const q = torsoAt(M, p[2]), fr = clamp((p[1] - q.cy) / (q.ryF || 10)); const w = 0.9 * sm(clamp((M.zHip + 0.05 * H - p[2]) / (0.07 * H))) * fr; return { parts: ["torso", "legR", "legL"], w }; };
       P.coatMix = frontMix;
+      const segsL = legSegs(P), onShell = (phi, z, e) => { const b = torsoPoint(M, z, phi, shellEase(z, phi)), c = clearPoint(P, b, 0.62 * H, e0, 0, segsL), q = torsoAt(M, z), n = V.norm([b[0], b[1] - q.cy, 0]); return V.add(c, V.mul(n, e - shellEase(z, phi))); };
       const shell = shellGeo(M, { z0: draped ? skirtStart - 0.014 * H : skirtStart, z1: neckZ + 0.012 * H, ease: shellEase, neckline, openHalf, n: 40 });
-      clearLegs(shell, P, 0.62 * H, e0); add(shell, Object.assign({}, TORSO_BONES, { thighR: 0.2, thighL: 0.2 }), k + "Body", mat, { parts: ["torso"], mix: frontMix }); // the front below the hip joint follows the thighs a little
+      if (len < 0.52 * H) clearLegs(shell, P, 0.62 * H, e0); // (a tucked top stays inside the trousers) 
+      add(shell, Object.assign({}, TORSO_BONES, { thighR: 0.2, thighL: 0.2 }), k + "Body", mat, { parts: ["torso"], mix: frontMix }); // the front below the hip joint follows the thighs a little
       cover({ type: "torso", z0: draped ? skirtStart : skirtStart, z1: neckline, ease: shellEase, open: openHalf, thick: 0.35 });
       P.torsoLayers.push({ t0: skirtStart, t1: neckZ, e: shellEase });
       if (!draped && len < 0.6 * H) { P.topHem = Math.min(P.topHem ?? 1e9, len); P.topHemEase = Math.max(P.topHemEase ?? 0, shellEase(len, 60)); } // an untucked top over the trouser pockets
       if (draped) cover({ type: "torso", z0: skirtStart - 0.035 * H, z1: skirtStart + 0.02 * H, ease: shellEase, open: openHalf, onlyGarments: true }); // an inner top's hem never peeks out at the coat's waist seam
       // sleeves
       const sl = SLEEVE[g.sleeve || ({ tshirt: "short", blouse: "short", scrubs: "short", vest: "none", frock: "cap", robe: "long" }[k] || "long")];
-      if (sl > 0) for (const s of ["R", "L"]) { const own = k === "robe" ? (t) => e0 + 0.5 + Math.max(0, t - 0.55) * 7 : tailored ? (t) => e0 * 0.55 + 0.35 + (1 - t) * 0.5 : (t) => e0 + 0.4 + (t > 0.6 ? (t - 0.6) * 1.5 : 0);
+      if (sl > 0) for (const s of ["R", "L"]) { const own = k === "robe" && !g.gown ? (t) => e0 + 0.5 + Math.max(0, t - 0.55) * 7 : tailored ? (t) => e0 * 0.55 + 0.35 + (1 - t) * 0.5 : (t) => e0 + 0.4 + (t > 0.6 ? (t - 0.6) * 1.5 : 0);
         const inner = (P.armLayers = P.armLayers || { R: [], L: [] })[s].slice(), bell = (t) => Math.max(own(t), outerOf(inner, t) + 0.45); P.armLayers[s].push({ t0: 0, t1: sl, e: bell });
         add(sleeveGeo(M, skel, s, sl, bell), { ["clav" + s]: 0.4, ["upArm" + s]: 1, ["foreArm" + s]: 1, ["hand" + s]: 0.3, chest: 0.2 }, k + "Sleeve" + s, mat, { parts: ["arm" + s] });
         cover({ type: "arm", side: s, t0: 0, t1: sl, ease: bell });
-        if (k !== "robe") { const cuff = limbGeo(armPts(skel.rest, s), (t) => armRadius(M, t), { t0: Math.max(0, sl - 0.05), t1: sl, ease: (t) => bell(t) + 0.35, cap: false }); add(cuff, { ["upArm" + s]: 1, ["foreArm" + s]: 1, ["hand" + s]: 0.3 }, k + "Cuff" + s, trim); P.armLayers[s].push({ t0: Math.max(0, sl - 0.06), t1: sl + 0.01, e: (t) => bell(t) + 0.6 }); } }
+        if (k !== "robe" || g.gown) { const cuff = limbGeo(armPts(skel.rest, s), (t) => armRadius(M, t), { t0: Math.max(0, sl - 0.05), t1: sl, ease: (t) => bell(t) + 0.35, cap: false }); add(cuff, { ["upArm" + s]: 1, ["foreArm" + s]: 1, ["hand" + s]: 0.3 }, k + "Cuff" + s, trim); P.armLayers[s].push({ t0: Math.max(0, sl - 0.06), t1: sl + 0.01, e: (t) => bell(t) + 0.6 }); } }
       // collar / neckline trims
       if (neck === "collar" || neck === "mandarin") { const ring = []; const rows = [neckZ - 0.004 * H, neckZ + (neck === "collar" ? 0.03 : 0.024) * H];
         const rings = rows.map((z, i) => { const out = []; for (let j = 0; j < 32; j++) { const phi = lerp(-160, 160, j / 31); const zz = z - (Math.abs(phi) < 40 ? (40 - Math.abs(phi)) * 0.0004 * H : 0); out.push(torsoPoint(M, Math.min(zz, M.zHeadJ), phi, e0 + 0.6 + i * 0.4)); } return out; });
@@ -102,7 +107,7 @@ export function buildWardrobe(P) {
           const a = torsoPoint(M, neckZ + 0.012 * H, sd * 12, e0 + 1.2), b = torsoPoint(M, neckZ - 0.035 * H, sd * 22, e0 + 1.0), c = torsoPoint(M, neckZ + 0.004 * H, sd * 48, e0 + 1.3);
           add(triGeo(a, b, c, 0.5), { chest: 1, neck: 0.6 }, k + "CollarTip", trim); } }
       if (neck === "round" || neck === "v" || neck === "scoop") { // a bound neckline: a flat band of trim lying on the garment along its edge
-        const N = 72, wB = 0.011 * H, top = [], bot = []; for (let j = 0; j <= N; j++) { const phi = lerp(-180, 180, j / N); top.push([phi, neckline(phi)]); bot.push([phi, neckline(phi) - wB * (Math.abs(phi) < 38 && vDepth ? 1.25 : 1)]); }
+        const N = 72, wB = 0.011 * H, top = [], bot = []; for (let j = 0; j <= N; j++) { const phi = lerp(-180, 180, j / N); top.push([phi, neckline(phi)]); bot.push([phi, neckline(phi) - wB * (vDepth ? 1 + 0.25 * clamp((44 - Math.abs(phi)) / 14) : 1)]); }
         add(panelGeo(M, [bot, top], { rows: N, cols: 2, th: 0.22, ease: (u, v, z, phi) => shellEase(z, phi) + 0.06 }), { neck: 0.6, chest: 1 }, k + "Neck", trim);
         P.torsoLayers.push({ t0: Math.min(...bot.map((p) => p[1])) - 0.01 * H, t1: neckZ + 0.02 * H, e: () => e0 + 0.45 }); } // the trim is part of this layer's thickness
       if (neck === "open" && tailored) tailorCoat(P, { add, cover, g, k, col, e0, neckZ, zBreak, shellEase, skirtStart, mat });
@@ -112,50 +117,83 @@ export function buildWardrobe(P) {
         const back = []; for (let i = 0; i < 2; i++) { const r = []; for (let j = 0; j <= 24; j++) { const phi = lerp(30, 330, j / 24); r.push(torsoPoint(M, neckZ - 0.006 * H + i * 0.026 * H, phi > 180 ? phi - 360 : phi, e0 + 0.6 + i * 0.4)); } back.push(r); }
         add(loft(back, { closedRing: false }), { neck: 1, chest: 0.6 }, k + "Collar", toon(shade(col, -0.06), { side: "double" })); }
       // placket + buttons
-      if (g.buttons !== false && ["shirt", "kurta", "labcoat", "jacket", "robe"].includes(k) && !tailored) { const zt = (neck === "open" ? 0.7 * H : neck === "v" ? neckZ - vDepth : neckZ - 0.02 * H), zb = k === "kurta" || k === "robe" ? 0.62 * H : Math.max(len + 0.04 * H, 0.52 * H);
+      if (g.buttons !== false && (["shirt", "kurta", "labcoat", "jacket", "robe"].includes(k) || g.buttons) && !tailored && !g.zip) { const zt = (neck === "open" ? 0.7 * H : neck === "v" ? neckZ - vDepth : neckZ - 0.02 * H), zb = k === "kurta" || k === "robe" ? 0.62 * H : Math.max(len + 0.04 * H, 0.52 * H);
         const nb = k === "kurta" || k === "robe" ? 3 : 5; const bmat = toon(g.btn || (k === "labcoat" ? "#e8e8e8" : shade(col, -0.35)));
         for (let i = 0; i < nb; i++) { const z = lerp(zt, zb, i / Math.max(1, nb - 1)), phi = isOpen ? 5 : 0; const p = torsoPoint(M, z, phi, e0 + 0.6);
           add(cyl(0.006 * H, 0.006 * H, 0.004 * H, { seg: 12 }).rotateX(Math.PI / 2).translate(...p), { chest: z > 0.68 * H ? 1 : 0.2, spine: 1, pelvis: z < 0.56 * H ? 1 : 0.1 }, k + "Btn", bmat); } }
-      if (g.pocket !== false && ["shirt", "labcoat", "jacket"].includes(k) && !tailored) { // breast pocket (left side of the wearer), coat hip pockets
+      if (g.pocket !== false && !g.pockets && ["shirt", "labcoat", "jacket"].includes(k) && !tailored) { // breast pocket (left side of the wearer), coat hip pockets
         const pk = [[-26, 0.775 * H], [-12, 0.775 * H], [-12, 0.735 * H], [-26, 0.735 * H]]; add(rectPanel(M, -26, -12, 0.735 * H, 0.775 * H, { ease: e0 + 0.3, th: 0.25 }), { chest: 1 }, k + "Pocket", toon(shade(col, -0.05), { side: "double" }));
         if (g.pen !== false && k === "labcoat") { const p0 = torsoPoint(M, 0.79 * H, -22, e0 + 0.9), p1 = torsoPoint(M, 0.755 * H, -22, e0 + 0.9); add(merge([tube([p0, p1], 0.0042 * H, { rseg: 8, cap: true }), cyl(0.0046 * H, 0.0046 * H, 0.012 * H, { seg: 8 }).translate(p0[0], p0[1], p0[2] - 0.004 * H)]), { chest: 1 }, "pen", toon("#2a4fb0")); } }
+      topExtras({ P, M, H, g, k, add, cover, e0, neckZ, len, neckline, shellEase, onShell, skirtStart, draped, isOpen, mat, trim, col });
       // the draped skirt below the hips (kurta / robe / labcoat / frock / long shirts)
       if (len < 0.455 * H) { const fl = { robe: 0.06, kurta: 0.04, labcoat: 0.018, frock: 0.14, shirt: 0.02, tshirt: 0.015 }[k] ?? 0.03;
-        P.drapes.push(makeDrape(P, { zTop: skirtStart, zHem: len, ease: (ph) => shellEase(skirtStart, ph) - (tailored ? 0.05 : 0.25), legExtra: tailored ? 0 : -0.25, mix: frontMix, e0, flare: fl * H, openHalf: isOpen ? (tailored ? 2.5 : 5) : 0, col, slit: k === "kurta" ? 80 : 0, name: k + "Skirt" })); }
+        P.drapes.push(makeDrape(P, { zTop: skirtStart, zHem: len, ease: (ph) => shellEase(skirtStart, ph) - (tailored ? 0.05 : 0.25), legExtra: tailored ? 0 : -0.25, mix: frontMix, e0, flare: fl * H, under: (ph) => shellEase(skirtStart, ph) - 0.1, openHalf: isOpen ? (tailored ? 2.5 : 5) : 0, col, mat, slit: k === "kurta" ? 80 : 0, name: k + "Skirt" })); 
+        P.torsoLayers.push({ t0: len, t1: skirtStart + 0.01 * H, e: (z) => shellEase(skirtStart, 90) + 0.8 + fl * H * clamp((skirtStart - z) / Math.max(1, skirtStart - len)) * 1.2 + (P.legOuter || 0) * 0.5 }); }
     }
     else if (["pants", "jeans", "shorts", "pyjama", "salwar", "trousers"].includes(k)) {
       const t1 = { shorts: 0.5, capri: 0.78 }[g.len || k] ?? 0.985, loose = k === "pyjama" || k === "salwar" ? 2.2 : k === "jeans" ? 0.2 : 0.9;
-      const top = 0.615 * H; const ease = (z) => e0 * 0.8 + loose * 0.5; // hips part
-      add(shellGeo(M, { z0: 0.468 * H, z1: top, ease, n: 36 }), { pelvis: 1, spine: 0.6, thighR: 0.6, thighL: 0.6 }, k + "Hips", mat, { parts: ["torso", "legR", "legL"] });
+      const top = 0.615 * H, tIn = (P.torsoLayers || []).slice(); // hips part: outside anything tucked in, widening at the bottom into the legs
+      const ease = (z) => Math.max(e0 * 0.8 + loose * 0.5 + (loose * 0.5 + 0.5) * sm(clamp((0.53 * H - z) / (0.06 * H))), outerOf(tIn, z) + 0.45);
+      const legEOf = (s) => (g.suruwal ? (t) => e0 * 0.8 + 0.4 + 5.2 * (1 - sm(clamp((t - 0.3) / 0.32))) : (t) => e0 * 0.8 + loose + Math.max(0, legRadius(M, 0.48) - legRadius(M, t)) * (k === "jeans" ? 0.4 : 0.85) + (k === "salwar" ? t * 3 : 0));
+      P.legOuter = Math.max(P.legOuter || 0, e0 * 0.8 + loose + 0.3, ...[0.09, 0.15, 0.25, 0.35].map((t) => legEOf("R")(t) + 0.3)); // baggy suruwal thighs too
+      add(hipsGeo(P, { z1: top, zJ: 0.55 * H, t0: 0.09, ease: (z) => ease(z), legE: legEOf("R"), inner: (z) => outerOf(tIn, z) + 0.45 }), { pelvis: 1, spine: 0.6, thighR: 0.6, thighL: 0.6 }, k + "Hips", mat, { parts: ["torso", "legR", "legL"] }); // the legs come out of it with no ledge
       cover({ type: "torso", z0: 0.468 * H, z1: top, ease }); (P.torsoLayers = P.torsoLayers || []).push({ t0: 0.468 * H, t1: top + 0.02 * H, e: (z) => ease(z) + 0.4 });
-      P.legOuter = Math.max(P.legOuter || 0, e0 * 0.8 + loose + 0.3); P.hipOuter = Math.max(P.hipOuter || 0, e0 * 0.8 + loose * 0.5 + 0.6);
-      for (const s of ["R", "L"]) { const legE = (t) => e0 * 0.8 + loose + Math.max(0, legRadius(M, 0.48) - legRadius(M, t)) * (k === "jeans" ? 0.4 : 0.85) + (k === "salwar" ? t * 3 : 0);
+      P.hipOuter = Math.max(P.hipOuter || 0, e0 * 0.8 + loose * 0.5 + 0.6);
+      for (const s of ["R", "L"]) { const legE = legEOf(s); // suruwal: baggy thighs, close at the calf
         add(pantLegGeo(M, skel, s, t1, legE), { pelvis: 0.4, ["thigh" + s]: 1, ["shin" + s]: 1, ["foot" + s]: 0.2 }, k + "Leg" + s, mat, { parts: ["leg" + s, "torso"] });
         cover({ type: "leg", side: s, t0: 0.09, t1, ease: legE });
         if (k === "jeans") { const pts = []; for (let i = 0; i <= 12; i++) { const t = (i / 12) * t1; } } }
       // waistband (+ belt)
-      const wb = []; for (let i = 0; i < 2; i++) { const r = []; for (let j = 0; j < 40; j++) r.push(torsoPoint(M, top - i * 0.018 * H, lerp(-180, 180, j / 40), e0 * 0.8 + loose * 0.5 + 0.35)); wb.push(r); }
+      const wb = []; for (let i = 0; i < 2; i++) { const r = []; for (let j = 0; j < 40; j++) r.push(torsoPoint(M, top - i * 0.018 * H, lerp(-180, 180, j / 40), ease(top - i * 0.018 * H) + 0.35)); wb.push(r); }
       add(loft(wb), { pelvis: 1, spine: 1 }, k + "Band", g.belt ? toon(g.belt) : trim);
+      if (g.belt) { const p = torsoPoint(M, top - 0.009 * H, 0, ease(top) + 0.8); add(merge([box(3.6, 0.5, 2.6).translate(...p)]), { pelvis: 1 }, "buckle", toon("#b8a878")); }
+      if (g.drawstring) drawstring({ M, H, add, top, ease: ease(top) + 0.35, col2: g.cord });
+      P.torsoLayers.push({ t0: top - (g.drawstring ? 0.08 : 0.03) * H, t1: top + 0.01 * H, e: () => ease(top) + (g.belt ? 1.4 : g.drawstring ? 1.2 : 0.7) }); // waistband, belt, cords: what goes over must clear them
     }
     else if (k === "dhoti") { // baggy legs to the calf + the front pleats panel draped between the legs
       for (const s of ["R", "L"]) { const dl = g.len === "ankle" ? 0.93 : 0.78, de = (t) => e0 + 2.5 + t * 3.5; add(pantLegGeo(M, skel, s, dl, de), { pelvis: 0.5, ["thigh" + s]: 1, ["shin" + s]: 1 }, "dhotiLeg" + s, mat, { parts: ["leg" + s, "torso"] }); cover({ type: "leg", side: s, t0: 0.09, t1: dl, ease: de }); }
-      add(shellGeo(M, { z0: 0.46 * H, z1: 0.6 * H, ease: e0 + 2.4, n: 36 }), { pelvis: 1, spine: 0.5, thighR: 0.5, thighL: 0.5 }, "dhotiHips", mat, { parts: ["torso", "legR", "legL"] }); cover({ type: "torso", z0: 0.46 * H, z1: 0.6 * H, ease: e0 + 2.4 });
+      add(shellGeo(M, { z0: 0.46 * H, z1: 0.6 * H, ease: e0 + 2.4, n: 36 }), { pelvis: 1, spine: 0.5, thighR: 0.5, thighL: 0.5 }, "dhotiHips", mat, { parts: ["torso", "legR", "legL"] }); cover({ type: "torso", z0: 0.46 * H, z1: 0.6 * H, ease: e0 + 2.4 }); (P.torsoLayers = P.torsoLayers || []).push({ t0: 0.46 * H, t1: 0.615 * H, e: () => e0 + 2.8 });
       P.drapes.push(makeDrape(P, { zTop: 0.585 * H, zHem: (g.len === "ankle" ? 0.08 : 0.22) * H, ease: e0 + 3.0, flare: 0.01 * H, arc: [-24, 24], col, name: "dhotiPleats", pleats: 6 }));
     }
     else if (["skirt", "petticoat", "saree"].includes(k)) {
       const hem = k === "skirt" ? LEN[g.len || "knee"] * H : 0.03 * H;
       add(shellGeo(M, { z0: 0.5 * H, z1: 0.61 * H, ease: e0 + 0.6, n: 36 }), { pelvis: 1, spine: 0.6, thighR: 0.3, thighL: 0.3 }, k + "Hips", mat, { parts: ["torso", "legR", "legL"] }); cover({ type: "torso", z0: 0.5 * H, z1: 0.61 * H, ease: e0 + 0.6 });
-      P.drapes.push(makeDrape(P, { zTop: 0.505 * H, zHem: hem, ease: e0 + 1.2, flare: (k === "skirt" ? 0.06 : 0.035) * H, col, border: g.border, name: k + "Skirt", pleats: k === "saree" ? 0 : 0 }));
+      (P.torsoLayers = P.torsoLayers || []).push({ t0: 0.5 * H, t1: 0.625 * H, e: () => e0 + 1.0 }); if (g.lungi || g.gunyu) P.torsoLayers.push({ t0: 0.575 * H, t1: 0.62 * H, e: () => e0 + 2.9 }); // what a top worn over it must clear (the tuck roll too)
+      P.drapes.push(makeDrape(P, { zTop: 0.505 * H, zHem: hem, ease: e0 + 1.2, flare: (k === "skirt" ? (g.lungi ? 0.02 : g.gunyu ? 0.04 : 0.06) : 0.035) * H, col, mat, border: g.border, name: k + "Skirt", pleats: k === "saree" ? 0 : 0 }));
+      if (g.lungi || g.gunyu) { // a wrapped cloth: the tuck roll at the waist and the overlap fold running down the front
+        const zt = 0.6 * H, ph = g.lungi ? -8 : -22; add(merge([tube([-34, -20, -8, 4].map((a) => torsoPoint(M, zt - 0.006 * H, a + ph + 8, e0 + 1.6)), 0.9, { rseg: 8 })]), { pelvis: 1, spine: 0.5 }, k + "Tuck", mat);
+        add(panelGeo(M, [[[ph - 1.2, 0.5 * H], [ph - 1.2, zt]], [[ph + 1.2, 0.5 * H], [ph + 1.2, zt]]], { rows: 8, cols: 2, th: 0.25, ease: e0 + 0.85 }), { pelvis: 1 }, k + "Fold", toon(shade(col, -0.1), { side: "double" })); }
       if (k === "saree") { P.drapes.push(makeDrape(P, { zTop: 0.6 * H, zHem: 0.04 * H, ease: e0 + 2.6, flare: 0.01 * H, arc: [-14, 14], col: shade(col, -0.04), name: "sareePleats", pleats: 7 }));
         add(sashGeo(M, g.pallu || "L", e0 + 2.2, 0.11 * H), Object.assign({}, TORSO_BONES, { ["clav" + (g.pallu || "L")]: 0.8 }), "pallu"); }
+    }
+    else if (k === "apron") { // bib apron: bib on the chest, neck strap, waist ties with a bow at the back, skirt hanging over the thighs
+      const tOut = (z) => outerOf(P.torsoLayers || [], z) + 0.5, zW = 0.6 * H, zB = 0.74 * H;
+      add(panelGeo(M, [[[-28, zW], [-22, zB]], [[28, zW], [22, zB]]], { rows: 14, cols: 10, th: 0.3, ease: (u, v, z) => tOut(z) }), { chest: 1, spine: 1 }, "apronBib");
+      const strap = []; for (let j = 0; j <= 24; j++) { const ph = lerp(21, 339, j / 24), u = sm(clamp(Math.min(j, 24 - j) / 4)), z = lerp(zB - 0.004 * H, M.zNeck + 0.012 * H, u); strap.push(torsoPoint(M, z, ph > 180 ? ph - 360 : ph, tOut(z) + 0.35)); }
+      add(tube(strap, 0.45, { rseg: 6 }), { chest: 1, neck: 1 }, "apronStrap", trim);
+      add(panelGeo(M, [[[-180, zW - 0.008 * H], [180, zW - 0.008 * H]], [[-180, zW + 0.008 * H], [180, zW + 0.008 * H]]], { rows: 60, cols: 2, th: 0.3, ease: (u, v, z) => tOut(z) + 0.15 }), { spine: 1, pelvis: 0.6 }, "apronTie", trim);
+      { const p = torsoPoint(M, zW, 180, tOut(zW) + 0.6), o = V.norm([p[0], p[1] - torsoAt(M, zW).cy, 0]), sd = V.norm(V.cross([0, 0, 1], o)), at = (u, w) => V.add(p, V.add(V.mul(sd, u), [0, 0, w]));
+        const lp = (k2) => { const q = []; for (let i = 0; i <= 12; i++) { const t = (i / 12) * Math.PI * 2; q.push(at(k2 * 2.6 * (1 - Math.cos(t)), 1.2 * Math.sin(t))); } return tube(q, 0.3, { rseg: 5, closed: true }); };
+        add(merge([lp(-1), lp(1), ellipsoid(0.8, 0.6, 0.7, { seg: 8 }).translate(...p), tube([p, at(-1.5, -5), at(-2.2, -11)], 0.32, { rseg: 4 }), tube([p, at(1.4, -5.5), at(2.4, -10)], 0.32, { rseg: 4 })]), { spine: 1, pelvis: 0.6 }, "apronBow", trim); }
+      P.drapes.push(makeDrape(P, { zTop: zW - 0.005 * H, zHem: (LEN[g.len || "knee"] ?? 0.3) * H, ease: tOut(zW), flare: 0.012 * H, arc: [-40, 40], col, mat, name: "apronSkirt" }));
+      if (g.pocket !== false) add(rectPanel(M, -18, 18, 0.47 * H, 0.53 * H, { th: 0.25, ease: tOut(0.5 * H) + 3.2 }), { pelvis: 1 }, "apronPocket", toon(shade(col, -0.06), { side: "double" }));
+    }
+    else if (k === "patuka") { // the long waist sash of Nepali dress: wound round the waist, the knot and its ends at the front
+      const tOut = (z) => outerOf(P.torsoLayers || [], z) + 0.45, z0 = 0.575 * H, z1 = 0.625 * H;
+      add(panelGeo(M, [[[-180, z0], [180, z0]], [[-180, z1], [180, z1]]], { rows: 60, cols: 4, th: 0.5, ease: (u, v, z) => tOut(z) + 0.4 * Math.sin(v * Math.PI) }), { spine: 1, pelvis: 0.6 }, "patuka");
+      const kn = torsoPoint(M, (z0 + z1) / 2, -14, tOut(z1) + 1.4); add(merge([ellipsoid(2.6, 1.6, 2.4, { seg: 12 }).translate(...kn), tube([kn, V.add(kn, [1, 1.5, -9]), V.add(kn, [2, 2.4, -17])], (t) => 1.6 + t * 0.8, { rseg: 8, flat: 0.3 }), tube([kn, V.add(kn, [-2, 1.2, -7]), V.add(kn, [-3, 1.8, -13])], (t) => 1.4 + t * 0.6, { rseg: 8, flat: 0.3 })]), { spine: 1, pelvis: 1 }, "patukaKnot");
+      (P.torsoLayers = P.torsoLayers || []).push({ t0: z0, t1: z1, e: (z) => tOut(z) + 1 });
     }
     else if (k === "shawl" || k === "angavastram" || k === "dupatta" || k === "sash") {
       add(sashGeo(M, g.over || "L", e0 + 1.4, (g.w ?? 0.1) * H, g), Object.assign({}, TORSO_BONES, { ["clav" + (g.over || "L")]: 0.8, pelvis: 0.6 }), "sash", toon(col, { side: "double" }));
     }
     else if (["shoes", "boots", "sneakers"].includes(k)) {
-      for (const s of ["R", "L"]) { P.meshes["foot" + s].visible = false; const sm2 = add(footGeo(M, skel, s, { ease: 0.9, long: 1.2, sole: 0.4 }), { ["foot" + s]: 1, ["toe" + s]: 0.6, ["shin" + s]: 0.1 }, "shoe" + s);
-        const sole = footGeo(M, skel, s, { ease: 1.1, long: 1.6 }); const sp = sole.attributes.position; for (let i = 0; i < sp.count; i++) sp.setZ(i, Math.min(sp.getZ(i), 0.012 * H + 0.6) - 0.012 * H + 0.2); sp.needsUpdate = true; sole.computeVertexNormals();
-        group.add(skinned(sole, toon(g.sole || "#2a2626"), skel, { name: "sole" + s })); }
+      for (const s of ["R", "L"]) { P.meshes["foot" + s].visible = false; const sm2 = add(footGeo(M, skel, s, { ease: g.clog ? 1.5 : k === "boots" ? 1.1 : 0.9, long: g.clog ? 1.6 : 1.2, sole: 0.4 }), { ["foot" + s]: 1, ["toe" + s]: 0.6, ["shin" + s]: 0.1 }, "shoe" + s);
+        if (k === "boots") { const sh = skel.rest["shin" + s], an = skel.rest["foot" + s]; add(limbGeo([an, V.lerp(an, sh, 0.45)], () => 0.026 * M.H, { t0: 0, t1: 1, ease: 1.0, cap: false }), { ["shin" + s]: 1, ["foot" + s]: 0.5 }, "bootShaft" + s); }
+        if (g.clog) { const an = skel.rest["foot" + s]; add(tube([V.add(an, [-0.03 * H, 0.004 * H, -0.012 * H]), V.add(an, [0, -0.028 * H, -0.006 * H]), V.add(an, [0.03 * H, 0.004 * H, -0.012 * H])], 0.5, { rseg: 6, flat: 0.4 }), { ["foot" + s]: 1 }, "clogStrap" + s); }
+        if (g.sneaker) { const an = skel.rest["foot" + s]; for (let i = 0; i < 3; i++) { const y = an[1] + M.foot * (0.28 + i * 0.12), z = 0.05 * H - i * 0.006 * H; add(tube([[an[0] - 1.6, y, z], [an[0], y + 0.3, z + 0.4], [an[0] + 1.6, y, z]], 0.16, { rseg: 4 }), { ["foot" + s]: 1 }, "lace" + s, toon("#f8f8f8")); } }
+        const sole = footGeo(M, skel, s, { ease: g.clog ? 1.7 : 1.1, long: g.clog ? 1.9 : 1.6 }); const sp = sole.attributes.position; for (let i = 0; i < sp.count; i++) sp.setZ(i, Math.min(sp.getZ(i), 0.012 * H + 0.6) - 0.012 * H + 0.2); sp.needsUpdate = true; sole.computeVertexNormals();
+        group.add(skinned(sole, toon(g.sole || (g.sneaker ? "#f4f4f4" : g.clog ? shade(col, -0.1) : "#2a2626")), skel, { name: "sole" + s })); }
       P.wear.feet = "shoes";
     }
     else if (["sandals", "chappal", "slippers"].includes(k)) {
@@ -252,6 +290,25 @@ function sashGeo(M, over, ease, width, g = {}) {
   return loft(rows, { closedRing: false });
 }
 // push the low part of an outer shell clear of the (clothed) thigh tubes in the rest pose - no inner layer may show through
+// trouser hips: the torso shell above, shrinking at the bottom onto the outline round both trouser legs (the convex hull of the two leg
+// sections), so the legs come out of it with no ledge; between the legs it bridges as the crotch seam
+function hipsGeo(P, o) { const { M, skel } = P, H = M.H, rows = o.rows ?? 30, n = o.n ?? 48, rings = [];
+  const curves = ["R", "L"].map((s) => ({ s, c: new THREE.CatmullRomCurve3(legPts(M, skel.rest, s).map((p) => new THREE.Vector3(...p)), false, "centripetal") }));
+  const tAtZ = (cv, z) => { let a = 0, b = 0.5; for (let k = 0; k < 30; k++) { const m = (a + b) / 2; if (cv.getPointAt(m).z > z) a = m; else b = m; } return (a + b) / 2; };
+  const zLeg = Math.min(...curves.map((cv) => cv.c.getPointAt(o.t0).z)), z0 = zLeg - 0.006 * H;
+  const hull2 = (pts) => { pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o2, a, b) => (a[0] - o2[0]) * (b[1] - o2[1]) - (a[1] - o2[1]) * (b[0] - o2[0]); const lo = [], up = [];
+    for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); } return lo.slice(0, -1).concat(up.slice(0, -1)); };
+  const rayHull = (hp, c, d) => { let best = 0; for (let i = 0; i < hp.length; i++) { const a = hp[i], b = hp[(i + 1) % hp.length], e = [b[0] - a[0], b[1] - a[1]], den = d[0] * e[1] - d[1] * e[0]; if (Math.abs(den) < 1e-9) continue;
+      const t = ((a[0] - c[0]) * e[1] - (a[1] - c[1]) * e[0]) / den, u = ((a[0] - c[0]) * d[1] - (a[1] - c[1]) * d[0]) / den; if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6) best = Math.max(best, t); } return best; };
+  for (let i = 0; i <= rows; i++) { const z = lerp(z0, o.z1, i / rows), w = 1 - sm(clamp((z - z0) / (o.zJ - z0))), row = [];
+    let hp = null; if (w > 0) { const pts = []; for (const cv of curves) { const t = Math.max(o.t0, tAtZ(cv.c, z)), p = cv.c.getPointAt(t), r = legRadius(M, t) + o.legE(t) + 0.12; for (let k = 0; k < 40; k++) { const a = (k / 40) * Math.PI * 2; pts.push([p.x + Math.cos(a) * r, p.y + Math.sin(a) * r]); } } hp = hull2(pts); }
+    const q = torsoAt(M, z); for (let j = 0; j < n; j++) { const phi = -180 + 360 * (j / n), tp = torsoPoint(M, z, phi, o.ease(z, phi)); if (!hp) { row.push(tp); continue; }
+      const c = [0, q.cy], d0 = [tp[0] - c[0], tp[1] - c[1]], dT = Math.hypot(d0[0], d0[1]), d = [d0[0] / dT, d0[1] / dT], h = rayHull(hp, c, d) || dT;
+      const din = o.inner ? o.inner(z) : -1e9, dI = din > -1e8 ? Math.hypot(...((t2) => [t2[0] - c[0], t2[1] - c[1]])(torsoPoint(M, z, phi, din))) : 0;
+      const rr = lerp(dT, Math.max(h, dI), w); row.push([c[0] + d[0] * rr, c[1] + d[1] * rr, z]); }
+    rings.push(row); }
+  return loft(rings, { closedRing: true }); }
 function legSegs(P) { const { M, skel } = P; return ["R", "L"].flatMap((s) => { const pts = legPts(M, skel.rest, s); return [[pts[0], pts[1]], [pts[1], V.lerp(pts[1], pts[2], 0.6)]]; }); }
 export function clearPoint(P, p, zMax, e0, extra = 0, segs = legSegs(P)) {
   const { M } = P, R = (P.legOuter || 0) + 0.5 + Math.max(0, e0 - 0.7) * 0.8 + extra; if (p[2] > zMax) return p;
@@ -268,7 +325,10 @@ function clearLegs(geo, P, zMax, e0, extra = 0) {
 }
 // ---------------------------------------------------------------- draped skirts (position-based cloth, solved per frame)
 function makeDrape(P, s) {
-  const { M, skel, group } = P, H = M.H, n = s.arc ? 12 : 40, rows = 20;
+  const { M, skel, group } = P, H = M.H, n = s.arc ? 12 : 64, rows = 20;
+  // gravity: a thread hangs straight down; only the cloth's own stiffness holds it out a little (a few degrees), never a cone.
+  // The extra width a flared cut has (its rest hem is wider than where it hangs) is not lost: it falls into folds (see below)
+  const slope = Math.min(s.flare / Math.max(1, s.zTop - s.zHem) * 1.2, s.stiff ?? 0.1);
   const arc = s.arc || null, open = s.openHalf || 0;
   const phis = []; for (let j = 0; j < n + (arc || open ? 1 : 0); j++) { let ph = arc ? lerp(arc[0], arc[1], j / n) : open ? lerp(open, 360 - open, j / n) : (j / n) * 360; if (ph > 180) ph -= 360; phis.push(ph); }
   const cols = phis.length, closed = !arc && !open;
@@ -281,9 +341,10 @@ function makeDrape(P, s) {
   // geometry: grid (rows+1) x cols, indexed; pleats add a zigzag offset across columns
   const pos = new Float32Array((rows + 1) * cols * 3), idx = []; for (let i = 0; i < rows; i++) for (let j = 0; j < cols - (closed ? 0 : 1); j++) { const a = i * cols + j, b = i * cols + ((j + 1) % cols), c = (i + 1) * cols + j, d = (i + 1) * cols + ((j + 1) % cols); idx.push(a, c, b, b, c, d); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
-  const m = new THREE.Mesh(geo, toon(s.col, { side: "double" })); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.name = s.name; group.add(m);
+  const dm = s.mat || toon(s.col, { side: "double" }); if (dm.map && dm.userData.tile) { const uv = new Float32Array((rows + 1) * cols * 2), tl = dm.userData.tile; for (let i = 0; i <= rows; i++) for (let j = 0; j < cols; j++) { uv[(i * cols + j) * 2] = (phis[j] * D2R * 15) / tl; uv[(i * cols + j) * 2 + 1] = (s.zTop - i * segL) / tl; } geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); }
+  const m = new THREE.Mesh(geo, dm); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.name = s.name; group.add(m);
   let hem = null; if (s.border) { hem = new THREE.Mesh(new THREE.BufferGeometry(), toon(s.border, { side: "double" })); hem.frustumCulled = false; group.add(hem); }
-  const pts = []; for (let i = 0; i <= rows; i++) { pts.push([]); for (let j = 0; j < cols; j++) pts[i].push([0, 0, 0]); }
+  const pts = [], FP = []; for (let i = 0; i <= rows; i++) { pts.push([]); FP.push([]); for (let j = 0; j < cols; j++) { pts[i].push([0, 0, 0]); FP[i].push([0, 0, 0]); } }
   const D = { mesh: m, s };
   D.update = (pose, f) => {
     const pel = skel.bones.pelvis; pel.updateMatrixWorld(true); const restP = skel.rest.pelvis; const Mp = pel.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(-restP[0], -restP[1], -restP[2]));
@@ -294,7 +355,7 @@ function makeDrape(P, s) {
     // the hips: a torso-shaped (superellipse) collider in pelvis space, not a round capsule (that pushed cloth out front and back)
     const Mpi = Mp.clone().invert(), under = (P.hipOuter || 0) + 0.5;
     const hipPush = (p) => { const l = new THREE.Vector3(...p).applyMatrix4(Mpi); if (l.z > s.zTop + 0.02 * H || l.z < 0.36 * H) return p; const zz = clamp(l.z, 0.47 * H, s.zTop), q = torsoAt(M, zz), fade = sm(clamp((l.z - 0.36 * H) / (0.11 * H)));
-      const dy = l.y - q.cy, a = Math.atan2(l.x, dy) / D2R, tp = torsoPoint(M, zz, a, under), rt = Math.hypot(tp[0], tp[1] - q.cy) * fade, r = Math.hypot(l.x, dy); if (r >= rt || r < 1e-3) return p;
+      const dy = l.y - q.cy, a = Math.atan2(l.x, dy) / D2R, tp = torsoPoint(M, zz, a, s.under ? Math.max(under, s.under(a)) : under), rt = Math.hypot(tp[0], tp[1] - q.cy) * fade, r = Math.hypot(l.x, dy); if (r >= rt || r < 1e-3) return p;
       l.x *= rt / r; l.y = q.cy + dy * rt / r; l.applyMatrix4(Mp); return [l.x, l.y, l.z]; };
     const boxes = (pose.colliders || []);
     const vel = pose.vel || [0, 0, 0], wind = pose.wind || [0, 0, 0];
@@ -302,23 +363,31 @@ function makeDrape(P, s) {
     if (topSkin) for (const nm of ["pelvis", "thighR", "thighL", "shinR", "shinL", "spine"]) skel.bones[nm] && skel.bones[nm].updateMatrixWorld(true);
     const T = topSkin ? top.map((_, j) => topSkin(j)) : top.map(W), outDir = top.map((t) => { const o = V.norm([t[0], t[1], 0]); const v = new THREE.Vector3(...o).transformDirection(Mp); return [v.x, v.y, v.z]; });
     for (let j = 0; j < cols; j++) { pts[0][j] = pushAlong(T[j], caps, outDir[j], 0.2); let p = pts[0][j]; // the waist ring stays sewn on, but a thigh swinging into it carries it out
-      for (let i = 1; i <= rows; i++) { const u = i / rows; let dir = V.norm(V.add([0, 0, -1], V.add(V.mul(outDir[j], s.flare / Math.max(1, s.zTop - s.zHem) * 1.2), V.add(V.mul(vel, -0.02 * u), V.mul(wind, 0.01 * u))))); let q = V.add(p, V.mul(dir, segL));
+      for (let i = 1; i <= rows; i++) { const u = i / rows; let dir = V.norm(V.add([0, 0, -1], V.add(V.mul(outDir[j], slope), V.add(V.mul(vel, -0.02 * u), V.mul(wind, 0.01 * u))))); let q = V.add(p, V.mul(dir, segL));
         q = hipPush(pushOut(pushAlong(q, caps, outDir[j], 0.6), [], boxes, 0.6)); const d = V.sub(q, p); q = V.add(p, V.mul(V.norm(d), segL)); q = hipPush(pushOut(pushAlong(q, caps, outDir[j], 0.6), [], boxes, 0.6)); pts[i][j] = q; p = q; } }
     // 2. relax (distance constraints along threads, max/min round the rings, collisions), top row pinned
     for (let it = 0; it < 14; it++) {
       for (let i = 1; i <= rows; i++) for (let j = 0; j < cols; j++) { const p = pts[i][j], a = pts[i - 1][j]; const d = V.sub(p, a); { const h = Math.hypot(d[0], d[1]); if (d[2] > -0.45 * h) d[2] = -0.45 * h - 0.01; } /* a hanging thread always runs downhill */ const L0 = V.len(d) || 1; pts[i][j] = V.add(a, V.mul(d, segL / L0)); pts[i][j][2] -= 0.15; }
       for (let i = 1; i <= rows; i++) for (let j = 0; j < cols - (closed ? 0 : 1); j++) { const j2 = (j + 1) % cols, a = pts[i][j], b = pts[i][j2]; const d = V.sub(b, a), L0 = V.len(d) || 1, r = hLen[i][j];
-        const tgt = L0 > r * 1.04 ? r * 1.04 : L0 < r * 0.55 ? r * 0.55 : L0; if (tgt !== L0) { const c = V.mul(d, (L0 - tgt) / L0 * 0.5); pts[i][j] = V.add(a, c); pts[i][j2] = V.sub(b, c); } }
+        const tgt = L0 > r * 1.04 ? r * 1.04 : L0 < r * 0.2 ? r * 0.2 : L0; /* cloth bunches up round a ring freely (it folds), it never stretches */ if (tgt !== L0) { const c = V.mul(d, (L0 - tgt) / L0 * 0.5); pts[i][j] = V.add(a, c); pts[i][j2] = V.sub(b, c); } }
       for (let i = 1; i <= rows; i++) for (let j = 0; j < cols; j++) pts[i][j] = hipPush(pushOut(pushAlong(pts[i][j], caps, outDir[j], 0.5), [], boxes, 0.5));
     }
     // 3. a hanging cloth never turns back in below its widest point (no hugging under the hips): radius about the pelvis axis is monotone
     { const c0 = torsoAt(M, s.zTop).cy; for (let j = 0; j < cols; j++) { let rPrev = 0; for (let i = 0; i <= rows; i++) { const l = new THREE.Vector3(...pts[i][j]).applyMatrix4(Mpi), dy = l.y - c0, r = Math.hypot(l.x, dy);
       if (i > 0 && r < rPrev && r > 1e-3) { l.x *= rPrev / r; l.y = c0 + dy * rPrev / r; l.applyMatrix4(Mp); pts[i][j] = [l.x, l.y, l.z]; } else rPrev = r; } } }
-    // pleats: a small in-out zigzag across the columns (folds), growing toward the hem
-    for (let i = 0; i <= rows; i++) for (let j = 0; j < cols; j++) { let p = pts[i][j]; if (s.pleats || !closed || true) { const fold = (s.pleats ? 0.9 : 1.15) * Math.sin(j * Math.PI * (s.pleats ? 1 : 0.5)) * (i / rows) * (H / 170); p = pushAlong(V.add(p, V.mul(outDir[j], fold)), caps, outDir[j], 0.3); } const k3 = (i * cols + j) * 3; pos[k3] = p[0]; pos[k3 + 1] = p[1]; pos[k3 + 2] = Math.max(0.2, p[2]); }
+    // folds: each ring keeps its cloth. Where it hangs on a shorter round than it was cut to, the excess falls into vertical folds,
+    // their depth from the extra length (a wave of k lobes and amplitude A over a round C adds about (pi k A)^2 / C).
+    // Fold phases are fixed per thread, so the folds stay put from frame to frame and swing with the cloth.
+    const kF = s.pleats || (closed ? (s.folds ?? 10) : Math.max(2, Math.round((cols - 1) / 6))), Amax = (s.foldMax ?? 0.035) * H; let Aprev = 0;
+    for (let i = 0; i <= rows; i++) { let C = 0, C0 = 0; for (let j = 0; j < cols - (closed ? 0 : 1); j++) { const a = pts[i][j], b = pts[i][(j + 1) % cols]; C += Math.hypot(b[0] - a[0], b[1] - a[1]); C0 += hLen[i][j]; }
+      const E = Math.max(0, C0 - C), A = Math.max(Aprev, Math.min(Amax, Math.sqrt(E * Math.max(C, 1)) / (Math.PI * kF))) ; Aprev = A;
+      const soft = (s.pleats ? 0.9 : 0.35) * (H / 170) * (i / rows); // a little softness even where nothing is extra
+      for (let j = 0; j < cols; j++) { const ph = (closed ? j / cols : j / (cols - 1)) * Math.PI * 2 * kF + 0.35, w = Math.sin(ph), sh = Math.sign(w) * Math.pow(Math.abs(w), 0.8); // rounded ridges
+        const edge = closed ? 1 : sm(clamp(Math.min(j, cols - 1 - j) / 2)); let p = V.add(pts[i][j], V.mul(outDir[j], (A + soft) * sh * edge));
+        p = pushAlong(p, caps, outDir[j], 0.3); FP[i][j] = p; const k3 = (i * cols + j) * 3; pos[k3] = p[0]; pos[k3 + 1] = p[1]; pos[k3 + 2] = Math.max(0.2, p[2]); } }
     if (globalThis.DBG_DRAPE) { let bad = 0, worst = 0, where = null; for (let i = 0; i <= rows; i++) for (let j = 0; j < cols; j++) { const p = pts[i][j]; for (const [a, b, r] of caps) { const ab = V.sub(b, a), u = clamp(V.dot(V.sub(p, a), ab) / V.dot(ab, ab)), d = V.dist(p, V.add(a, V.mul(ab, u))) - r; if (d < -0.5) { bad++; if (d < worst) { worst = d; where = [i, j, p.map((x) => x.toFixed(1)).join(",")]; } } } } console.log("DRAPE", s.name, "inside:", bad, "worst", worst.toFixed(1), JSON.stringify(where), "caps", JSON.stringify(caps.map((c) => [c[0].map(Math.round), c[1].map(Math.round), c[2].toFixed(1)]))); }
     geo.attributes.position.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
-    if (hem) { const hp = pts[rows].concat(closed ? [pts[rows][0]] : []); hem.geometry.dispose(); hem.geometry = tube(hp.map((p) => [p[0], p[1], Math.max(0.6, p[2] + 0.8)]), 0.007 * H, { rseg: 5, flat: 0.4, closed: false }); }
+    if (hem) { const hp = FP[rows].concat(closed ? [FP[rows][0]] : []); hem.geometry.dispose(); hem.geometry = tube(hp.map((p) => [p[0], p[1], Math.max(0.6, p[2] + 0.8)]), 0.007 * H, { rseg: 5, flat: 0.4, closed: false }); }
     D.pts = pts;
   };
   return D;

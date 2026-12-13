@@ -7,6 +7,7 @@ import { mesh, tube, sphere, ellipsoid, merge, loft, G, torus } from "../core/ge
 import { toon } from "../core/mat.js";
 import { V, D2R, clamp, lerp, rng, shade, fbm, sm } from "../core/util.js";
 import { headGeo, torsoPoint, autoSkin, skinned } from "./body.js";
+import { hairMats, strandTex, lockGeo, lockW, lockT, traceLock, flowAway, flowToward, flowDown, fibo, dirOf, addShaded } from "./locks.js";
 
 // hairline elevation (degrees above the head centre's horizontal plane) as a function of the azimuth (0 = front, 180 = back)
 function hairline(style, az) {
@@ -28,18 +29,45 @@ function capGeo(M, style, thick, seed = 1) {
 function headPt(M, az, el, out = 0) { const r = M.rH; const a = az * D2R, e = el * D2R; let x = Math.sin(a) * Math.cos(e), y = Math.cos(a) * Math.cos(e), z = Math.sin(e);
   const jaw = z < -0.1 ? 1 - 0.22 * Math.pow((-z - 0.1) / 0.9, 1.3) : 1; return [x * (r * 0.96 * jaw + out), y * (r * 0.97 + out), z * (r * 1.06 + out)]; }
 
+
+// LOCKS over the scalp: roots spread evenly above the hairline, each traced along the style's flow; tips pointed
+function headLocks(P, st, col) {
+  const { C, M, headG } = P, s = M.H / 170, rr = rng((C.seed || 1) * 13 + 3), mats = hairMats(col, C.seed || 1);
+  const gather = { bun: dirOf(180, 22), ponytail: dirOf(180, 5), braid: dirOf(180, 4) }[st];
+  const W = st === "side" ? dirOf(-28, 60) : dirOf(172, 66);
+  const flow = gather ? flowToward(gather) : st === "long" ? flowDown(0.7)
+    : (d) => { const t = flowAway(W)(d); return d[1] > 0.55 && st !== "side" ? V.add(t, [0.3 * d[1], 0, 0]) : t; }; // a short cut combed forward and a little to one side in front
+  const short = st === "short" || st === "crew" || st === "receding" || st === "side";
+  const L = { short: 7.5, crew: 4.5, receding: 6.5, side: 10, long: 14 }[st] ?? 30, wid = { crew: 1.05, short: 1.4, receding: 1.35, side: 1.6 }[st] ?? 1.7;
+  const thickAll = (st === "crew" ? 0.5 : st === "long" ? 1.4 : 1.0) * s, roots = fibo(st === "crew" ? 460 : gather ? 440 : 340, C.seed || 1).filter(([az, el]) => el > hairline(st, az) + 1.5 && (!gather || V.dot(dirOf(az, el), gather) < Math.cos(14 * D2R)));
+  const geos = [];
+  for (const root of roots) { const j = rr(), myL = L * (0.75 + 0.5 * j) * s, front = Math.abs(root[0]) < 45;
+    const tr = traceLock(root, flow, (az, el, out) => headPt(M, az, el, out), { stepDeg: 3.5, turn: 0.5,
+      out: (tv) => 0.35 * s + Math.min(thickAll, tv * thickAll / 55) + j * 0.15 * s,
+      stop: (d, len, tv) => { const az = Math.atan2(d[0], d[1]) / D2R, el = Math.asin(d[2]) / D2R; if (gather) return V.dot(d, gather) > Math.cos(9 * D2R) || len > 40 * s;
+        if (len > myL) return true; return el < hairline(st, az) - (front ? (st === "receding" ? 1 : 6) : st === "long" ? 14 : 1.5); } });
+    if (tr.pts.length < 3) continue;
+    geos.push(lockGeo(tr.pts, tr.ups, lockW(wid * s * (0.8 + 0.4 * rr()), { tip: gather ? 0.85 : 0.5 }), lockT(0.3 * s), { vScale: 8, v0: rr() * 3, twist: (t) => (rr() - 0.5) * 0.2 * t })); }
+  addShaded(headG, geos, mats, "hairLocks");
+}
 export function buildHair(P) {
   const { C, M, skel, group, headG } = P, H = M.H, hc = P.headC; const st = (C.hair && C.hair.style) || "short", col = (C.hair && C.hair.col) || "#1e1612";
   const mat = toon(col), dark = toon(shade(col, -0.25)), light = toon(shade(col, 0.18));
   const toChar = (p) => V.add(p, hc); // head-local (rest) -> char rest space
   // 1. scalp cap
   if (st !== "bald") { const thick = { short: 1.1, crew: 0.55, bun: 0.9, ponytail: 0.9, braid: 0.9, long: 1.4, jata: 1.6, side: 1.3, curly: 2.4, receding: 0.8 }[st] ?? 1;
-    headG.add(mesh(capGeo(M, st, thick * (H / 170), C.seed), mat, { name: "hairCap" })); }
+    // the scalp cap is now only the under-layer (darker, thin) that fills between the locks grown over it
+    headG.add(mesh(capGeo(M, st, (st === "jata" || st === "curly" ? thick : 0.45 + thick * 0.25) * (H / 170), C.seed), st === "jata" || st === "curly" ? mat : hairMats(col, C.seed || 1)[1], { name: "hairCap" }));
+    if (st !== "jata" && st !== "curly") headLocks(P, st, col); }
   // parting line (a thin darker groove) for neat styles
-  if (["bun", "ponytail", "braid", "long", "side"].includes(st)) { const pts = []; for (let i = 0; i <= 10; i++) pts.push(headPt(M, st === "side" ? -25 : 0, lerp(26, 80, i / 10), 1.0 * (H / 170))); headG.add(mesh(tube(pts, 0.12, { rseg: 4 }), dark, { name: "parting" })); }
   // 2. style volume
-  if (st === "bun") { const c = headPt(M, 180, 22, 3.2 * (H / 170)); const b = sphere(M.rH * 0.36, { seg: 20, rows: 14 }); b.scale(1, 0.85, 0.9).translate(...c); headG.add(mesh(b, mat, { name: "bun" }));
-    for (let i = 0; i < 3; i++) { const ring = []; for (let j = 0; j <= 16; j++) { const a = (j / 16) * Math.PI * 2; ring.push(V.add(c, [Math.cos(a) * M.rH * 0.3 * (1 - i * 0.25), -M.rH * 0.02 - i * 0.8, Math.sin(a) * M.rH * 0.27 * (1 - i * 0.25)])); } headG.add(mesh(tube(ring, 0.25, { closed: true, rseg: 4 }), dark)); }
+  if (st === "bun") { const c = headPt(M, 180, 22, 3.2 * (H / 170)), rb = M.rH * 0.36, b = sphere(rb * 0.94, { seg: 20, rows: 14 }); b.scale(1, 0.85, 0.9).translate(...c); headG.add(mesh(b, toon(shade(col, -0.22)), { name: "bun" }));
+    // locks wound round the bun: each a spiral over the ball, tucked in at its end
+    const A = V.norm(c), e1 = V.norm(V.cross(A, [0, 0, 1])), e2 = V.cross(A, e1), mats = hairMats(col, (C.seed || 1) + 5), geos = [], rr = rng((C.seed || 1) + 9), s1 = H / 170;
+    for (let k = 0; k < 11; k++) { const a0 = (k / 11) * Math.PI * 2 + rr(), pts = [], ups = []; for (let i = 0; i <= 16; i++) { const u = i / 16, a = a0 + u * 4.6, lat = lerp(-55, 62, u) * D2R;
+        const d = V.add(V.mul(V.add(V.mul(e1, Math.cos(a)), V.mul(e2, Math.sin(a))), Math.cos(lat)), V.mul(A, Math.sin(lat))), sc = [1, 0.85, 0.9]; const q = V.add(c, [d[0] * rb * sc[0] * (1.03 + 0.01 * k), d[1] * rb * sc[1] * (1.03 + 0.01 * k), d[2] * rb * sc[2] * (1.03 + 0.01 * k)]); pts.push(q); ups.push(V.norm(d)); }
+      geos.push(lockGeo(pts, ups, lockW(1.5 * s1, { tip: 0.75 }), lockT(0.32 * s1), { vScale: 7 })); }
+    addShaded(headG, geos, mats, "bunLocks");
     headG.add(mesh(torus(M.rH * 0.2, 0.5, { rs: 6, ts: 20 }).rotateX(Math.PI / 2).translate(c[0], c[1] + M.rH * 0.22, c[2]), toon("#c23b5a"), { name: "band" })); }
   if (st === "ponytail" || st === "braid") { // gathered at the back, then down the back (skinned so it lies on the shoulders / back)
     const base = headPt(M, 180, 5, 1.5), pts = [base]; const n = st === "braid" ? 9 : 6, len = (C.hair.len ?? (st === "braid" ? 0.26 : 0.18)) * H;
