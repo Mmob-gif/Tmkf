@@ -8,3 +8,4 @@ import "./fort.js";
 import "./malas.js";
 import "./medical.js";
 import "./beds.js";
+import "./kitchen.js";
