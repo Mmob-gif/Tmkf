@@ -6,3 +6,4 @@ import "./buildings.js";
 import "./nature.js";
 import "./fort.js";
 import "./malas.js";
+import "./medical.js";
