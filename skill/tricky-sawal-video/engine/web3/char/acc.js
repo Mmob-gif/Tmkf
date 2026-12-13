@@ -13,26 +13,14 @@ import { V, D2R, clamp, lerp, rng, shade } from "../core/util.js";
 import { torsoPoint, autoSkin, skinned, rigidSkin, headGeo } from "./body.js";
 import { headPt } from "./hair.js";
 import { wornMala } from "./malas.js";
+import { wornStethoscope } from "./stetho.js";
 
 export function buildAcc(P) {
   const { C, M, skel, group, headG } = P, H = M.H, s = H / 170, hc = P.headC;
   const E = (P.neckEase ?? 2.0) + 0.6; // the outer clothes surface near the neck
   const skinTo = (geo, cand, mat, name, o) => { const m = skinned(autoSkin(geo, skel, cand, o), mat, skel, { name }); group.add(m); return m; };
   for (const a of C.acc) {
-    if (a.kind === "stethoscope") {
-      const rub = toon(a.col || "#2b2d33"), metal = toon(MAT.chrome);
-      // tube: left chest -> over the left collar -> round the back of the neck -> right collar -> right chest
-      const zc = M.zNeck + 0.012 * H; const path = [[-22, 0.735], [-30, 0.775], [-52, zc / H - 0.004], [-100, zc / H + 0.006], [-150, zc / H + 0.008], [180, zc / H + 0.008], [150, zc / H + 0.008], [100, zc / H + 0.006], [52, zc / H - 0.004], [30, 0.775], [20, 0.72]];
-      const pts = path.map(([ph, z]) => torsoPoint(M, z * H, ph, E + 0.4 * s));
-      skinTo(tube(pts, 0.42 * s, { rseg: 8, step: 1 }), { chest: 1, neck: 0.5 }, rub, "stethTube");
-      // ear side (wearer's left): the Y splits into two metal ear tubes ending in earpieces, hanging down
-      const yP = pts[0]; const e1 = V.add(yP, [-2.2 * s, 0.8 * s, -9 * s]), e2 = V.add(yP, [1.6 * s, 0.9 * s, -9.5 * s]);
-      skinTo(merge([tube([yP, V.add(yP, [-1.2 * s, 0.6, -5 * s]), e1], 0.22 * s, { rseg: 6 }), tube([yP, V.add(yP, [1, 0.6, -5 * s]), e2], 0.22 * s, { rseg: 6 }), sphere(0.7 * s, { seg: 10 }).translate(...e1), sphere(0.7 * s, { seg: 10 }).translate(...e2)]), { chest: 1 }, metal, "stethEar");
-      // chest piece side (wearer's right): tubing continues down, then the diaphragm disc lying flat on the chest
-      const c0 = pts[pts.length - 1], c1 = torsoPoint(M, 0.665 * H, 16, E + 0.7 * s); skinTo(tube([c0, V.lerp(c0, c1, 0.5), c1], 0.42 * s, { rseg: 8 }), { chest: 1, spine: 0.5 }, rub, "stethTube2");
-      const n = V.norm([Math.sin(16 * D2R) * 0.6, 1, 0]); const disc = merge([cyl(2.1 * s, 2.1 * s, 0.9 * s, { seg: 24 }), cyl(1.6 * s, 1.6 * s, 1.1 * s, { seg: 24 }).translate(0, 0, 0.2 * s)]); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...n));
-      disc.applyQuaternion(q); const dc = V.add(c1, V.mul(n, 0.2 * s)); disc.translate(dc[0], dc[1], dc[2] - 1.6 * s); skinTo(disc, { chest: 1, spine: 0.6 }, metal, "stethDisc");
-    }
+    if (a.kind === "stethoscope") wornStethoscope(P, a); // a real tube under gravity round the neck (char/stetho.js)
     if (a.kind === "mala" || a.kind === "necklace" || a.kind === "garland") wornMala(P, a); // real strung beads on a thread (char/malas.js)
     if (a.kind === "earrings") { for (const sd of [-1, 1]) { const p = headPt(M, sd * 92, -22, 0.4); const g = a.style === "hoop" ? torus(1.1 * s, 0.18 * s, { rs: 6, ts: 16 }).rotateY(Math.PI / 2).translate(p[0], p[1], p[2] - 1.2 * s) : a.style === "jhumka" ? merge([sphere(0.45 * s, { seg: 8 }).translate(...p), cyl(0.3 * s, 0.9 * s, 1.2 * s, { seg: 12 }).translate(p[0], p[1], p[2] - 1.2 * s)]) : sphere(0.5 * s, { seg: 10 }).translate(...p);
       headG.add(mesh(g, toon(a.col || "#d9a520"), { name: "earring" })); } }

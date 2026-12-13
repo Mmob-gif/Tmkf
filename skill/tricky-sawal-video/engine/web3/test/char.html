@@ -21,7 +21,7 @@ for (const P of people) P.group.traverse((o) => { if (!o.isMesh) return; if (hid
 window.names = people.map((P) => { const n = []; P.group.traverse((o) => o.isMesh && n.push(o.name)); return n; });
 const cam = new THREE.PerspectiveCamera(30, CFG.W / CFG.H, 5, 200000);
 const tileW = 480, tileH = 760; const sheet = document.getElementById("sheet"); sheet.width = tileW * views.length; sheet.height = tileH * people.length; const sx = sheet.getContext("2d");
-const poseName = q.get("pose") || "rest";
+const poseName = q.get("pose") || "rest"; if (q.get("dbgdrape")) globalThis.DBG_DRAPE = 1;
 for (let pi = 0; pi < people.length; pi++) {
   const P = people[pi]; people.forEach((o) => (o.group.visible = o === P)); const M = P.M;
   const pose = { root: [0, 0, M.zHip + 0.012 * M.H], yaw: 0, wear: {} };

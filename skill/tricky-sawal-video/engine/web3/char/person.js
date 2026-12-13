@@ -12,6 +12,7 @@ import { proportions, buildSkeleton, frameQ, deltaQ, ik2, qYPR } from "./rig.js"
 import { bodyMeshes, footGeo, headGeo, earGeo, noseGeo, skinned, autoSkin, rigidSkin, torsoAt, torsoPoint, armRadius, legRadius } from "./body.js";
 import { addFingerBones, handGeos, HANDPOSE, applyHand, lerpHand, handRestFrame, solveGrip, restToObj, primToHandRest, gripHandFrame } from "./hands.js";
 import { buildWardrobe } from "./wardrobe.js";
+import { buildSkinRef, applyCovers } from "./cover.js";
 import { buildHair } from "./hair.js";
 import { buildFace } from "./face.js";
 import { buildAcc } from "./acc.js";
@@ -31,7 +32,7 @@ export function buildPerson(C) {
   const P = { C, M, L, group, skel, meshes: {}, drapes: [], updaters: [] };
   const skinMat = toon(C.skin);
   // 1. the body (always whole; clothes go over it)
-  for (const m of bodyMeshes(C, M, skel)) { group.add(m); P.meshes[m.name] = m; }
+  for (const m of bodyMeshes(C, M, skel)) { group.add(m); P.meshes[m.name] = m; m.userData.layer = 0; }
   for (const s of ["R", "L"]) { const hg = handGeos(M, skel, L, s); for (const g of hg) { const m = skinned(g, skinMat, skel, { name: "hand" + s }); group.add(m); } }
   // feet: bare unless the outfit has footwear (the wardrobe draws shoes over / instead of the bare foot)
   for (const s of ["R", "L"]) { const m = skinned(footGeo(M, skel, s, { toes: true }), skinMat, skel, { name: "foot" + s }); group.add(m); P.meshes["foot" + s] = m; }
@@ -42,7 +43,8 @@ export function buildPerson(C) {
   for (const s of ["R", "L"]) headG.add(mesh(earGeo(M, s), skinMat, { name: "ear" + s }));
   headG.add(mesh(noseGeo(M), toon(C.skin), { name: "nose" }));
   // 2. face, 3. clothes, 4. hair, 5. accessories (each module may add updaters run every pose)
-  buildFace(P); buildWardrobe(P); buildHair(P); buildAcc(P);
+  P.skinRef = buildSkinRef(P); // clothes take their bone weights from the skin under them (cover.js)
+  buildFace(P); buildWardrobe(P); applyCovers(P); buildHair(P); buildAcc(P);
   P.pose = (pose, f = 0) => posePerson(P, pose, f);
   P.gripCache = {};
   return P;
