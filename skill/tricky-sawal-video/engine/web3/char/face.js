@@ -54,7 +54,7 @@ export function drawFace(P, pose, f) {
   const vis = F.open > 0.02 ? VIS[F.vis || "aa"] : null;
   // gaze: eye target in head space -> pupil offset
   let gx = 0, gz = 0; if (P.eyeTarget) { const hg = P.headG; hg.updateMatrixWorld(true); const inv = hg.matrixWorld.clone().invert(); const v = new THREE.Vector3(...P.eyeTarget).applyMatrix4(inv); const d = Math.hypot(v.x, v.y, v.z) || 1; gx = clamp(v.x / Math.max(1, v.y), -0.6, 0.6); gz = clamp(v.z / Math.max(1, v.y), -0.5, 0.5); }
-  const blink = F.blink ?? 0; const key = [F.expr, F.mix && F.mix.expr, F.mix && F.mix.t.toFixed(2), (F.open || 0).toFixed(2), F.vis, blink.toFixed(2), gx.toFixed(2), gz.toFixed(2), JSON.stringify(C.marks), F.wound, F.tears].join("|");
+  const blink = F.blink ?? 0; const key = [F.expr, F.mix && F.mix.expr, F.mix && F.mix.t.toFixed(2), (F.open || 0).toFixed(2), F.vis, F.mouth ? ["open", "w", "round", "teethT", "tongue", "press", "tuck"].map((k) => F.mouth[k].toFixed(2)).join(",") : "", blink.toFixed(2), gx.toFixed(2), gz.toFixed(2), JSON.stringify(C.marks), F.wound, F.tears].join("|");
   if (key === P.face.last) return; P.face.last = key;
   const fc = C.face || {}, skin = C.skin, dark = shade(skin, -0.35), brow = fc.browCol || (M.elder ? "#d9d4cc" : shade((C.hair && C.hair.col) || "#222", -0.1));
   redraw(P.faceTex, (x, w, h) => {
@@ -86,23 +86,55 @@ export function drawFace(P, pose, f) {
       x.restore();
       // lid line + lashes
       x.strokeStyle = "#2a1a14"; x.lineWidth = 4.5; x.beginPath(); const ly = Math.min(ezz + rh * 0.95, ezz - rh + (1 - clamp(op, 0, 1)) * rh * 2.05); x.moveTo(ex - rw - 1, Math.max(ly, ezz - rh * 0.4) + 3); x.quadraticCurveTo(ex, ly - 6 * clamp(op, 0, 1), ex + rw + 1, Math.max(ly, ezz - rh * 0.4) + 3); x.stroke();
-      if (C.sex === "f") { x.lineWidth = 3; x.beginPath(); x.moveTo(ex + s * (rw - 2), Math.max(ly, ezz - rh * 0.4) + 1); x.lineTo(ex + s * (rw + 7), Math.max(ly, ezz - rh * 0.4) - 5); x.stroke(); }
+      if (C.sex === "f") { // kajal: a thicker lid line ending in a small wing, and a row of curled lashes along the upper lid
+        const lyy = Math.max(ly, ezz - rh * 0.4); x.fillStyle = "#1c120e"; x.beginPath(); x.moveTo(ex + s * (rw - 4), lyy + 2); x.quadraticCurveTo(ex + s * (rw + 6), lyy - 2, ex + s * (rw + 12), lyy - 9); x.lineTo(ex + s * (rw - 2), lyy - 2); x.closePath(); x.fill();
+        if (op > 0.25) { x.lineWidth = 2.4; for (let k = 0; k < 6; k++) { const u = 0.25 + k * 0.14, lx = ex + s * (u - 0.5) * 2 * rw * 0.95, lyk = lyy - 4 * Math.sin(u * Math.PI) * clamp(op, 0, 1) + 1; x.beginPath(); x.moveTo(lx, lyk); x.quadraticCurveTo(lx + s * 3 * u, lyk - 7, lx + s * 6 * u + s * 1, lyk - 10); x.stroke(); } }
+        x.lineWidth = 1.6; x.strokeStyle = "rgba(42,26,20,0.6)"; x.beginPath(); x.moveTo(ex - rw * 0.7, ezz + rh * 0.92); x.quadraticCurveTo(ex, ezz + rh * 1.08, ex + rw * 0.7, ezz + rh * 0.92); x.stroke(); }
       // brow
-      const by = cy(0.27 + E.bY) , bin = E.bIn * 256 * 0.9, knit = E.bKnit * 256 * 0.6; x.strokeStyle = brow; x.lineWidth = M.elder ? 9 : 7;
-      x.beginPath(); x.moveTo(ex - s * (rw + 4) * -1 - s * knit, by - bin * 0.9 + (asym * 10)); x.quadraticCurveTo(ex, by - 8 - bin * 0.3, ex + s * (rw + 6), by + 4 + bin * 0.15); x.stroke();
+      // brow: a filled, tapering shape (thick at the inner end, thin tail); arched and slim on a woman, straighter and heavier on a man,
+      // bushy with stray hairs on an elder
+      const by = cy(0.27 + E.bY) , bin = E.bIn * 256 * 0.9, knit = E.bKnit * 256 * 0.6, fem = C.sex === "f";
+      const b0 = [ex - s * (rw * 0.95 + knit), by + 2 - bin * 0.9 + (asym * 10)], b2 = [ex + s * (rw + (fem ? 13 : 9)), by + (fem ? 9 : 5) + bin * 0.15], b1 = [ex + s * (fem ? 8 : 2), by - (fem ? 14 : 8) - bin * 0.3]; // inner end (by the nose) -> arch -> tail
+      const tk0 = fem ? 5.5 : M.elder ? 10 : 10.5, tk2 = fem ? 1.2 : M.elder ? 5 : 4;
+      x.fillStyle = brow; x.beginPath(); x.moveTo(b0[0], b0[1] - tk0 / 2); x.quadraticCurveTo(b1[0], b1[1] - (tk0 + tk2) / 4, b2[0], b2[1] - tk2 / 2); x.lineTo(b2[0], b2[1] + tk2 / 2); x.quadraticCurveTo(b1[0], b1[1] + (tk0 + tk2) / 4, b0[0], b0[1] + tk0 / 2); x.closePath(); x.fill();
+      if (M.elder) { x.strokeStyle = brow; x.lineWidth = 2; for (let k = 0; k < 9; k++) { const u = k / 8, px2 = lerp(b0[0], b2[0], u), py2 = lerp(lerp(b0[1], b1[1], u), lerp(b1[1], b2[1], u), u); x.beginPath(); x.moveTo(px2, py2 + 3); x.lineTo(px2 + s * (6 + 4 * u), py2 - 6 + (k % 2) * 4); x.stroke(); } }
       if (F.tears || E.tears) { x.fillStyle = "rgba(140,200,240,0.8)"; x.beginPath(); x.ellipse(ex + s * 6, ezz + rh + 18, 5, 11, 0, 0, Math.PI * 2); x.fill(); }
     }
-    // mouth (expression, overridden by the talking viseme)
-    const mo = Object.assign({ sm: E.sm, op: E.op, w: E.w, shape: E.shape, teeth: E.teeth }, vis ? { op: Math.max(E.op * 0.4, vis.op * (F.open || 0)), w: vis.w * 0.6 + E.w * 0.4, shape: vis.shape } : {});
-    const mx = cx(0 + (E.asym || 0) * 0.04), mz = cy(-0.47), mw = 38 * mo.w, sm = mo.sm, opn = mo.op;
-    const lip = fc.lips || (C.sex === "f" ? "#b4505a" : shade(skin, -0.3));
-    if (opn < 0.05 && mo.shape !== "o") { x.strokeStyle = lip; x.lineWidth = 6; x.beginPath(); x.moveTo(mx - mw, mz - sm * 10 + (E.asym || 0) * 6); x.quadraticCurveTo(mx, mz + sm * 18, mx + mw, mz - sm * 10 - (E.asym || 0) * 6); x.stroke(); }
-    else { const oh = 8 + opn * 40, ow = mo.shape === "o" ? mw * 0.7 : mw; x.fillStyle = "#5a1d1d"; x.beginPath();
-      if (mo.shape === "o") x.ellipse(mx, mz + oh * 0.2, ow * 0.8, oh * 0.7, 0, 0, Math.PI * 2);
-      else { x.moveTo(mx - ow, mz - sm * 8); x.quadraticCurveTo(mx, mz - 4 + sm * 6 - oh * 0.15, mx + ow, mz - sm * 8); x.quadraticCurveTo(mx, mz + oh + sm * 10, mx - ow, mz - sm * 8); }
-      x.fill(); if (mo.teeth || opn > 0.3) { x.save(); x.clip(); x.fillStyle = "#f6f3ea"; x.fillRect(mx - ow, mz - 20, ow * 2, 12 + oh * 0.12); x.restore(); }
-      x.fillStyle = "#b8434a"; x.beginPath(); x.ellipse(mx, mz + oh * 0.55, ow * 0.45, oh * 0.16, 0, 0, Math.PI * 2); x.fill();
-      x.strokeStyle = lip; x.lineWidth = 4; x.stroke(); }
+    // mouth: one parametric mouth (opening, width, rounding, teeth, tongue, pressed / tucked lips) from the expression, and while talking
+    // from the lip-sync shape of the sound being said (char/lipsync.js), so every viseme is a real mouth, not a swapped icon
+    const lip = fc.lips || (C.sex === "f" ? "#b4505a" : shade(skin, -0.3)), fem = C.sex === "f" || fc.lipsFull;
+    const T = F.mouth, mm = T ? { open: Math.max(E.op * 0.35, T.open), w: T.w * 0.75 + E.w * 0.25, round: T.round, teethT: T.teethT, teethB: T.teethB, tongue: T.tongue, press: T.press, tuck: T.tuck }
+      : { open: vis ? Math.max(E.op * 0.4, vis.op * (F.open || 0)) : E.op, w: vis ? vis.w * 0.6 + E.w * 0.4 : E.w, round: (vis ? vis.shape : E.shape) === "o" ? 0.8 : 0, teethT: E.teeth || E.op > 0.3 ? 0.6 : 0, teethB: 0, tongue: E.op > 0.4 ? 0.3 : 0, press: 0, tuck: 0 };
+    const mx = cx(0 + (E.asym || 0) * 0.04), mz = cy(-0.47), sm = E.sm, W = 38 * mm.w * (C.sex === "f" ? 0.86 : 1) * (1 - 0.28 * mm.round), Hh = mm.open * 22;
+    const yl = mz - sm * 10 + (E.asym || 0) * 6, yr = mz - sm * 10 - (E.asym || 0) * 6, ym = mz + sm * 18;
+    if (Hh < 1.6) { // closed
+      const press = mm.press || 0, mw = W;
+      if (fem) { const k = 1 - 0.45 * press, mid = (t) => (1 - t) * (1 - t) * yl + 2 * t * (1 - t) * ym + t * t * yr; x.fillStyle = lip;
+        x.beginPath(); x.moveTo(mx - mw, yl); x.quadraticCurveTo(mx - mw * 0.5, mid(0.25) - 11 * k, mx - mw * 0.14, mid(0.45) - 12 * k); x.quadraticCurveTo(mx, mid(0.5) - 8 * k, mx + mw * 0.14, mid(0.55) - 12 * k); x.quadraticCurveTo(mx + mw * 0.5, mid(0.75) - 11 * k, mx + mw, yr); x.quadraticCurveTo(mx, ym, mx - mw, yl); x.fill();
+        x.fillStyle = shade(lip, 0.06); x.beginPath(); x.moveTo(mx - mw * 0.92, yl + 1); x.quadraticCurveTo(mx, ym + 2, mx + mw * 0.92, yr + 1); x.quadraticCurveTo(mx + mw * 0.4, mid(0.7) + 15 * k, mx, mid(0.5) + 16 * k); x.quadraticCurveTo(mx - mw * 0.4, mid(0.3) + 15 * k, mx - mw * 0.92, yl + 1); x.fill();
+        if (!press) { x.fillStyle = "rgba(255,255,255,0.28)"; x.beginPath(); x.ellipse(mx + 4, mid(0.5) + 9, mw * 0.25, 3, 0, 0, Math.PI * 2); x.fill(); }
+        x.strokeStyle = shade(lip, -0.35); x.lineWidth = 3 + press * 1.5; x.beginPath(); x.moveTo(mx - mw, yl); x.quadraticCurveTo(mx, ym, mx + mw, yr); x.stroke(); }
+      else { x.strokeStyle = lip; x.lineWidth = 6 + press * 1.5; x.beginPath(); x.moveTo(mx - mw, yl); x.quadraticCurveTo(mx, ym, mx + mw, yr); x.stroke();
+        x.fillStyle = "rgba(0,0,0,0.08)"; x.beginPath(); x.ellipse(mx, ym + 12, mw * 0.45, 5, 0, 0, Math.PI * 2); x.fill(); } }
+    else { // open: the opening (a superellipse: boxy when wide, oval when rounded), teeth, tongue, then the lips round it
+      const pw = lerp(3.4, 2, mm.round), cyo = mz + Hh * 0.28, pts = [];
+      for (let k = 0; k < 48; k++) { const a = (k / 48) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a), px = Math.sign(c) * Math.pow(Math.abs(c), 2 / pw) * W, py = Math.sign(sn) * Math.pow(Math.abs(sn), 2 / pw) * Hh * (sn > 0 ? 1.05 : 0.8);
+        pts.push([mx + px, cyo + py - sm * 10 * c * c + (mm.tuck ? (sn > 0 ? -Hh * 0.5 : 0) : 0)]); }
+      const path = () => { x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); for (const q of pts) x.lineTo(q[0], q[1]); x.closePath(); };
+      x.fillStyle = "#4a1418"; path(); x.fill();
+      x.save(); path(); x.clip();
+      const top = Math.min(...pts.map((q) => q[1])), bot = Math.max(...pts.map((q) => q[1]));
+      if (mm.tongue > 0.05) { x.fillStyle = "#c4505a"; x.beginPath(); x.ellipse(mx, bot - Hh * 0.15, W * 0.62, Hh * 0.55 * mm.tongue + 2, 0, 0, Math.PI * 2); x.fill(); }
+      if (mm.teethT > 0.05) { x.fillStyle = "#f5f2ea"; x.fillRect(mx - W, top - 2, W * 2, 2 + Math.min(Hh * 1.1, 9) * mm.teethT); x.fillStyle = "rgba(0,0,0,0.12)"; for (let k = -3; k <= 3; k++) x.fillRect(mx + k * W * 0.22, top, 1.2, Math.min(Hh * 1.1, 9) * mm.teethT); }
+      if (mm.teethB > 0.05) { x.fillStyle = "#ece8de"; const hb = Math.min(Hh * 0.8, 7) * mm.teethB; x.fillRect(mx - W * 0.85, bot - hb, W * 1.7, hb + 2); }
+      x.restore();
+      // lips: the upper band along the top of the opening (with the bow), the fuller lower band along the bottom
+      const tU = (fem ? 7.5 : 4) * (1 - 0.3 * mm.round) + mm.round * 2.5, tL = (fem ? 9.5 : 5.5) + mm.round * 3;
+      x.strokeStyle = lip; x.lineCap = "round"; x.lineJoin = "round";
+      x.lineWidth = tU; x.beginPath(); for (let k = 24; k <= 48; k++) { const q = pts[k % 48]; if (k === 24) x.moveTo(q[0], q[1] - tU * 0.4); else x.lineTo(q[0], q[1] - tU * 0.4 - (fem && Math.abs(q[0] - mx) < W * 0.25 ? 1.5 : 0)); } x.stroke();
+      x.lineWidth = tL; x.beginPath(); for (let k = 0; k <= 24; k++) { const q = pts[k]; if (!k) x.moveTo(q[0], q[1] + tL * 0.38); else x.lineTo(q[0], q[1] + tL * 0.38); } x.stroke();
+      if (fem) { x.fillStyle = "rgba(255,255,255,0.25)"; x.beginPath(); x.ellipse(mx + 3, bot + tL * 0.45, W * 0.22, 2.5, 0, 0, Math.PI * 2); x.fill(); }
+      x.strokeStyle = shade(lip, -0.35); x.lineWidth = 2; path(); x.stroke(); }
     // nose shadow (the 3D nose sits on top; this grounds it)
     x.fillStyle = "rgba(0,0,0,0.07)"; x.beginPath(); x.ellipse(cx(0.02), cy(-0.26), 20, 9, 0, 0, Math.PI * 2); x.fill();
   });

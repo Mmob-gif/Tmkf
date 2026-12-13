@@ -10,6 +10,7 @@ import { testCast } from "./cast.js";
 import { box, mesh } from "../core/geo.js";
 import { toon } from "../core/mat.js";
 import { fwdOf, V } from "../core/util.js";
+import { SHAPES } from "../char/lipsync.js";
 const q = new URLSearchParams(location.search); const which = (q.get("who") || "nisha,baba,kabir,guard,girl").split(","); const views = (q.get("views") || "0,45,90,180").split(",").map(Number);
 const cast = testCast();
 initRenderer();
@@ -23,7 +24,8 @@ const hide = (q.get("hide") || "").split(",").filter(Boolean); const only = (q.g
 for (const P of people) P.group.traverse((o) => { if (!o.isMesh) return; if (hide.some((h) => o.name.startsWith(h))) o.visible = false; if (only.length && !only.some((h) => o.name.startsWith(h))) o.visible = false; });
 window.names = people.map((P) => { const n = []; P.group.traverse((o) => o.isMesh && n.push(o.name)); return n; });
 const cam = new THREE.PerspectiveCamera(30, CFG.W / CFG.H, 5, 200000);
-const tileW = 480, tileH = 760; const sheet = document.getElementById("sheet"); sheet.width = tileW * views.length; sheet.height = tileH * people.length; const sx = sheet.getContext("2d");
+const mouths = (q.get("mouths") || "").split(",").filter(Boolean); let views2 = views; if (mouths.length) views2 = mouths.map((_, i) => views[i % views.length]);
+const tileW = 480, tileH = 760; const sheet = document.getElementById("sheet"); sheet.width = tileW * views2.length; sheet.height = tileH * people.length; const sx = sheet.getContext("2d");
 const poseName = q.get("pose") || "rest"; if (q.get("dbgdrape")) globalThis.DBG_DRAPE = 1; if (q.get("dbgpocket")) globalThis.DBG_POCKET = 1;
 for (let pi = 0; pi < people.length; pi++) {
   const P = people[pi]; people.forEach((o) => (o.group.visible = o === P)); const M = P.M;
@@ -34,7 +36,7 @@ for (let pi = 0; pi < people.length; pi++) {
   P.pose(pose, 0);
   const H = M.H; env.fitShadow([0, 0, 0], 300);
   const zf = Number(q.get("z") || 0.52), span = Number(q.get("span") || 1.12), el = Number(q.get("el") || 0);
-  views.forEach((ang, vi) => { const d = H * 4.4, f = fwdOf(ang); cam.position.set(f[0] * d, f[1] * d, H * zf + H * 0.08 + d * Math.sin(el * Math.PI / 180)); cam.up.set(0, 0, 1); cam.lookAt(0, 0, H * zf); cam.fov = 2 * Math.atan((H * span / 2) / d) * 180 / Math.PI; cam.aspect = CFG.W / CFG.H; cam.updateProjectionMatrix();
+  views2.forEach((ang, vi) => { if (mouths.length) { const m = { ...SHAPES[mouths[vi]] }; pose.face = { expr: q.get("expr") || "neutral", mouth: m, vis: mouths[vi], open: m.open }; P.pose(pose, vi + 1); } const d = H * 4.4, f = fwdOf(ang); cam.position.set(f[0] * d, f[1] * d, H * zf + H * 0.08 + d * Math.sin(el * Math.PI / 180)); cam.up.set(0, 0, 1); cam.lookAt(0, 0, H * zf); cam.fov = 2 * Math.atan((H * span / 2) / d) * 180 / Math.PI; cam.aspect = CFG.W / CFG.H; cam.updateProjectionMatrix();
     draw(scene, cam, { ink: true }); const out = document.getElementById("c"); const cw = CFG.H * tileW / tileH; sx.drawImage(out, (CFG.W - cw) / 2, 0, cw, CFG.H, vi * tileW, pi * tileH, tileW, tileH); });
 }
 if (q.get("dbg")) for (const P of people) for (const d of P.drapes) if (d.pts) console.log(d.s.name, d.pts.map((r) => r.reduce((a, p) => a + Math.hypot(p[0], p[1]), 0) / r.length).map((v, i) => i + ":" + v.toFixed(1) + "@" + d.pts[i][0][2].toFixed(1)).join(" "));

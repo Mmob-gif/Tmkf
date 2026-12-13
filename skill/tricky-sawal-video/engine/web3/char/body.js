@@ -121,4 +121,4 @@ export function headGeo(M) {
   P.needsUpdate = true; g.computeVertexNormals(); return g;
 }
 export function earGeo(M, s) { const r = M.rH, k = s === "R" ? 1 : -1; const g = ellipsoid(r * 0.13, r * 0.2, r * 0.27, { seg: 14, rows: 10 }); g.translate(k * r * 0.93, -r * 0.05, -r * 0.08); return g; }
-export function noseGeo(M) { const r = M.rH; const g = ellipsoid(r * 0.11, r * 0.12, r * 0.13, { seg: 14, rows: 10 }); g.translate(0, r * 1.0, -r * 0.18); return g; }
+export function noseGeo(M) { const r = M.rH, k = M.f ? 0.8 : 1; const g = ellipsoid(r * 0.11 * k * (M.f ? 0.92 : 1), r * 0.12 * k, r * 0.13 * k, { seg: 14, rows: 10 }); g.translate(0, r * (M.f ? 0.98 : 1.0), -r * 0.18); return g; } // a woman's nose: smaller, slimmer

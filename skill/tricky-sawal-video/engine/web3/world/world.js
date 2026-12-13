@@ -30,6 +30,7 @@ import { frameQ } from "../char/rig.js";
 import { makeGait } from "../motion/gait.js";
 import { standPose, sitPose, liePose, squatPose, kneelPose, standSpotFor, blendPose, bump, angD, basisQ, yawQ } from "../motion/poses.js";
 import { tube, sphere } from "../core/geo.js";
+import { lipSchedule, babbleSchedule } from "../char/lipsync.js";
 
 export const WORLDS = {};
 const FPS = 30;
@@ -300,7 +301,11 @@ function makeActor(W, C, opt) {
   // ---------------------------------------------------------------- face, eyes, mouth, looking, wear
   function faceAt(f) { const cur = A.faces.filter((x) => x.f0 <= f && f < x.f1).pop(); const prev = cur ? A.faces.filter((x) => x.f0 < cur.f0 && f < x.f1 + 30).pop() : null;
     const F = { expr: cur ? cur.expr : (A.opt.lie ? "sleepy" : "neutral") }; if (prev && cur && f - cur.f0 < 8) { F.expr = prev.expr; F.mix = { expr: cur.expr, t: sm((f - cur.f0) / 8) }; }
-    const sp = A.says.find((x) => f >= x.f0 && f <= x.f1); if (sp) { const ph = (f - sp.f0); const vis = W.visemes && W.visemes[A.id]; F.open = vis ? vis(f) : clamp(0.22 + 0.5 * Math.abs(Math.sin(ph * 0.9 + Math.sin(ph * 0.37) * 2)) * (0.6 + 0.4 * Math.sin(ph * 0.21)), 0, 0.85) * clamp((sp.f1 - f) / 3) * clamp((f - sp.f0) / 2); }
+    // talking: the lips follow the line's text (A.say(f0, f1, { text })) sound by sound; with no text, varied syllables; a loudness
+    // envelope W.visemes[id](f) (0..1, e.g. from the voiceover) scales how wide the mouth opens
+    const sp = A.says.find((x) => f >= x.f0 - 2 && f <= x.f1 + 3); if (sp) { const env = W.visemes && W.visemes[A.id];
+      if (!sp.sched) sp.sched = sp.o.text ? lipSchedule(sp.o.text, sp.f0, sp.f1, { env }) : babbleSchedule(sp.f0, sp.f1, C.seed * 7 + sp.f0, { env });
+      const m = sp.sched(f); F.mouth = m; F.vis = m.vis; F.open = m.open; }
     const bl = (f + C.seed * 13) % 110; if (F.expr !== "sleepy" && bl < 4) F.blink = bump(bl / 4); return F; }
   function lookAt(f, pose) { const L = A.looks.filter((x) => f >= x.f0 - 8 && f <= x.f1 + 8).pop(); if (!L) return; const w = L.w * sm((f - L.f0 + 8) / 10) * sm((L.f1 + 8 - f) / 10); if (w <= 0.001) return; pose.look = targetPoint(W, L.target, f); pose.lookW = w; }
   function wearAt(f) { const w = {}; for (const x of A.wearList) if (x.f <= f) Object.assign(w, x.st); if (A.untie != null) { const u = A.untie(f); if (u != null) w.bandage = u >= 1 ? "off" : u <= 0 ? (w.bandage || "on") : { unwrap: u }; } return w; }

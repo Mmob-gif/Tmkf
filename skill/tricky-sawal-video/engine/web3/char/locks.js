@@ -11,7 +11,7 @@ import { V, D2R, clamp, lerp, rng, shade, sm } from "../core/util.js";
 // ---------------------------------------------------------------- strand texture (lines along the lock: canvas x = across, y = along)
 const TEX = new Map();
 export function strandTex(seed = 1, o = {}) {
-  const key = seed + ":" + (o.coarse ? 1 : 0); if (TEX.has(key)) return TEX.get(key);
+  const key = seed + ":" + (o.coarse ? 1 : 0) + (o.horiz ? "h" : ""); if (TEX.has(key)) return TEX.get(key);
   const W = 128, Hh = 128, cv = typeof document !== "undefined" ? document.createElement("canvas") : null; if (!cv) return null;
   cv.width = W; cv.height = Hh; const g = cv.getContext("2d"), r = rng(seed * 31 + 7);
   g.fillStyle = "#d9d9d9"; g.fillRect(0, 0, W, Hh);
@@ -20,7 +20,8 @@ export function strandTex(seed = 1, o = {}) {
     g.strokeStyle = dark ? `rgba(70,70,70,${0.35 + r() * 0.35})` : `rgba(255,255,255,${0.35 + r() * 0.4})`; g.lineWidth = w;
     g.beginPath(); const wob = (r() - 0.5) * 6; g.moveTo(x, 0); g.bezierCurveTo(x + wob, Hh * 0.33, x - wob, Hh * 0.66, x, Hh);
     g.moveTo(x - W, 0); g.bezierCurveTo(x - W + wob, Hh * 0.33, x - W - wob, Hh * 0.66, x - W, Hh); g.moveTo(x + W, 0); g.bezierCurveTo(x + W + wob, Hh * 0.33, x + W - wob, Hh * 0.66, x + W, Hh); g.stroke(); }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; TEX.set(key, t); return t;
+  let src = cv; if (o.horiz) { const c2 = document.createElement("canvas"); c2.width = Hh; c2.height = W; const g2 = c2.getContext("2d"); g2.translate(Hh, 0); g2.rotate(Math.PI / 2); g2.drawImage(cv, 0, 0); src = c2; } // lines along u (tubes)
+  const t = new THREE.CanvasTexture(src); if (o.horiz) t.repeat.set(4, 3); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; TEX.set(key, t); return t;
 }
 // three hair materials (shades) with the strand texture; the texture is light grey, so the colour is lifted to keep the tone
 export function hairMats(col, seed = 1, o = {}) {
