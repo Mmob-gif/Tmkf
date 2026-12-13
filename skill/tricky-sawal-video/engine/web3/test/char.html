@@ -21,11 +21,12 @@ for (const P of people) P.group.traverse((o) => { if (!o.isMesh) return; if (hid
 window.names = people.map((P) => { const n = []; P.group.traverse((o) => o.isMesh && n.push(o.name)); return n; });
 const cam = new THREE.PerspectiveCamera(30, CFG.W / CFG.H, 5, 200000);
 const tileW = 480, tileH = 760; const sheet = document.getElementById("sheet"); sheet.width = tileW * views.length; sheet.height = tileH * people.length; const sx = sheet.getContext("2d");
-const poseName = q.get("pose") || "rest"; if (q.get("dbgdrape")) globalThis.DBG_DRAPE = 1;
+const poseName = q.get("pose") || "rest"; if (q.get("dbgdrape")) globalThis.DBG_DRAPE = 1; if (q.get("dbgpocket")) globalThis.DBG_POCKET = 1;
 for (let pi = 0; pi < people.length; pi++) {
   const P = people[pi]; people.forEach((o) => (o.group.visible = o === P)); const M = P.M;
   const pose = { root: [0, 0, M.zHip + 0.012 * M.H], yaw: 0, wear: {} };
   if (poseName === "arms") { pose.arms = { R: { fk: { fwd: 60, side: 10, elbow: 70 } }, L: { fk: { fwd: 20, side: 35, elbow: 20 } } }; pose.hands = { R: "fist", L: "open" }; pose.spine = { pitch: 8 }; pose.head = { twist: 20 }; }
+  if (poseName === "pocket") { pose.arms = { R: { pocket: { depth: 1 } }, L: { pocket: { depth: 0.5 } } }; }
   if (poseName === "step") { const H = M.H; pose.legs = { R: { ankle: [0.05 * H, 0.16 * H, M.zAnkle + 3], pitch: 15 }, L: { ankle: [-0.05 * H, -0.14 * H, M.zAnkle + 1], pitch: -10, toe: 25 } }; pose.root = [0, 0.01 * H, M.zHip - 0.02 * H]; }
   P.pose(pose, 0);
   const H = M.H; env.fitShadow([0, 0, 0], 300);

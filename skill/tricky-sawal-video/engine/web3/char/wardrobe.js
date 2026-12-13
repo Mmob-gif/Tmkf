@@ -85,6 +85,7 @@ export function buildWardrobe(P) {
       clearLegs(shell, P, 0.62 * H, e0); add(shell, Object.assign({}, TORSO_BONES, { thighR: 0.2, thighL: 0.2 }), k + "Body", mat, { parts: ["torso"], mix: frontMix }); // the front below the hip joint follows the thighs a little
       cover({ type: "torso", z0: draped ? skirtStart : skirtStart, z1: neckline, ease: shellEase, open: openHalf, thick: 0.35 });
       P.torsoLayers.push({ t0: skirtStart, t1: neckZ, e: shellEase });
+      if (!draped && len < 0.6 * H) { P.topHem = Math.min(P.topHem ?? 1e9, len); P.topHemEase = Math.max(P.topHemEase ?? 0, shellEase(len, 60)); } // an untucked top over the trouser pockets
       if (draped) cover({ type: "torso", z0: skirtStart - 0.035 * H, z1: skirtStart + 0.02 * H, ease: shellEase, open: openHalf, onlyGarments: true }); // an inner top's hem never peeks out at the coat's waist seam
       // sleeves
       const sl = SLEEVE[g.sleeve || ({ tshirt: "short", blouse: "short", scrubs: "short", vest: "none", frock: "cap", robe: "long" }[k] || "long")];
@@ -208,10 +209,16 @@ function tailorCoat(P, o) {
   // hip patch pockets (open at the top: the hem is a separate raised band; the hand goes in between pocket and coat)
   if (g.pocket !== false) for (const sd of [-1, 1]) { const a0 = sd * 24, a1 = sd * 50, z0 = skirtStart + 0.003 * H, z1 = skirtStart + 0.072 * H;
     const pk = rectPanel(M, Math.min(a0, a1), Math.max(a0, a1), z0, z1, { map: onCoat, th: 0.28, ease: (u) => se(lerp(z0, z1, u)) + 0.12, bulge: (u, v) => 0.5 * Math.sin(v * Math.PI) * (1 - u * 0.6) });
-    add(pk, { pelvis: 1, spine: 0.4 }, k + "Pocket" + (sd > 0 ? "R" : "L"), facing);
+    // a hand inside pushes the pocket out: a morph target (outward bulge, most in the middle and low down), driven by the pose
+    { const pp = pk.attributes.position, d = new Float32Array(pp.count * 3), pc = (a0 + a1) / 2, hw = Math.abs(a1 - a0) / 2, zc = (z0 + z1) / 2, hh = (z1 - z0) / 2;
+      for (let i = 0; i < pp.count; i++) { const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i), q = torsoAt(M, z), ph = Math.atan2(x, y - q.cy) * 180 / Math.PI, n = V.norm([x, y - q.cy, 0]);
+        const w = clamp(1 - Math.pow((ph - pc) / (hw * 1.1), 2)) * clamp(1 - Math.pow((z - zc - hh * 0.25) / (hh * 1.3), 2)) * 1.6; d[i * 3] = n[0] * w; d[i * 3 + 1] = n[1] * w; }
+      pk.morphAttributes.position = [new THREE.Float32BufferAttribute(d, 3)]; pk.morphTargetsRelative = true; }
+    const pkm = add(pk, { pelvis: 1, spine: 0.4 }, k + "Pocket" + (sd > 0 ? "R" : "L"), facing); pkm.updateMorphTargets(); pkm.morphTargetInfluences[0] = 0;
     add(rectPanel(M, Math.min(a0, a1) - 0.5, Math.max(a0, a1) + 0.5, z1 - 0.011 * H, z1, { map: onCoat, th: 0.3, ease: se(z1) + 0.42 }), { pelvis: 1, spine: 0.5 }, k + "PocketHem", toon(shade(col, -0.07), { side: "double" }));
     const i0 = Math.min(a0, a1) + 1.2, i1 = Math.max(a0, a1) - 1.2; stitch([[i0, z1 - 0.011 * H], [i0, z0 + 0.006 * H], [i1, z0 + 0.006 * H], [i1, z1 - 0.011 * H]], (z) => se(z) + 0.12 + 0.28 + 0.06, { pelvis: 1, spine: 0.4 });
-    P.coat.pockets.push({ side: sd > 0 ? "R" : "L", phi: (a0 + a1) / 2, z: (z0 + z1) / 2, top: z1, w: Math.abs(a1 - a0), ease: se(z1) + 0.4 }); }
+    P.coat.pockets.push({ side: sd > 0 ? "R" : "L", phi: (a0 + a1) / 2, z: (z0 + z1) / 2, top: z1, bottom: z0, w: Math.abs(a1 - a0), ease: se(z1) + 0.4, mesh: pkm }); }
+  if (P.coat.pockets.length) P.updaters.push((pose) => { for (const pk of P.coat.pockets) { const A = pose.arms && pose.arms[pk.side], d = A && A.pocket ? (A.pocket.depth ?? 1) : 0; pk.mesh.morphTargetInfluences[0] = d; } });
   // chest pocket (wearer's left, outside the lapel) with pens
   if (g.pocket !== false) { const z0 = zBreak + 0.004 * H, z1 = zBreak + 0.05 * H;
     add(rectPanel(M, -48, -30, z0, z1, { th: 0.25, ease: (u) => se(lerp(z0, z1, u)) + 0.1, bulge: (u, v) => 0.25 * Math.sin(v * Math.PI) }), { chest: 1 }, k + "ChestPocket", facing);

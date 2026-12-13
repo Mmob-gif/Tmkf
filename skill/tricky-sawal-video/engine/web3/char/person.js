@@ -9,7 +9,7 @@ import { G, mesh } from "../core/geo.js";
 import { toon } from "../core/mat.js";
 import { V, D2R, clamp, lerp, fwdOf, rightOf, yawOf } from "../core/util.js";
 import { proportions, buildSkeleton, frameQ, deltaQ, ik2, qYPR } from "./rig.js";
-import { bodyMeshes, footGeo, headGeo, earGeo, noseGeo, skinned, autoSkin, rigidSkin, torsoAt, torsoPoint, armRadius, legRadius } from "./body.js";
+import { bodyMeshes, footGeo, headGeo, earGeo, noseGeo, skinned, autoSkin, rigidSkin, torsoAt, torsoPoint, armRadius, legRadius, legPts } from "./body.js";
 import { addFingerBones, handGeos, HANDPOSE, applyHand, lerpHand, handRestFrame, solveGrip, restToObj, primToHandRest, gripHandFrame } from "./hands.js";
 import { buildWardrobe } from "./wardrobe.js";
 import { buildSkinRef, applyCovers } from "./cover.js";
@@ -119,7 +119,27 @@ function solveArm(Pn, P, s, f) {
   const { skel, M } = Pn, B = skel.bones, rest = skel.rest, k = s === "R" ? 1 : -1, A = (P.arms && P.arms[s]) || {};
   const sh = worldP(B["upArm" + s]), qc = worldQ(B["clav" + s]);
   const yaw = P.yaw || 0, fw = fwdOf(yaw), rt = rightOf(yaw);
-  let wrist = A.wrist, pole = A.pole;
+  let wrist = A.wrist, pole = A.pole, pocketQ = null;
+  if (A.pocket) { // hand in a pocket: the coat's hip pocket (or a trouser side pocket): the wrist at the opening, the hand down inside it
+    const po = typeof A.pocket === "object" ? A.pocket : {}, depth = po.depth ?? 1, H = M.H;
+    const pk = (Pn.coat && Pn.coat.pockets.find((q) => q.side === s)) || { phi: k * 62, top: 0.535 * H, ease: (Pn.hipOuter || 2) + 0.2 };
+    B.pelvis.updateMatrixWorld(true); const rp = rest.pelvis, Mp = B.pelvis.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(-rp[0], -rp[1], -rp[2]));
+    const Wp = (p) => { const v = new THREE.Vector3(...p).applyMatrix4(Mp); return [v.x, v.y, v.z]; }, Wd = (d) => { const v = new THREE.Vector3(...d).transformDirection(Mp); return [v.x, v.y, v.z]; };
+    // an untucked shirt over a trouser pocket: the hand slips in under its hem (the forearm stays outside the shirt)
+    const under = !(Pn.coat && Pn.coat.pockets.length) && Pn.topHem != null && Pn.topHem < pk.top + 0.01 * H;
+    const zW = under ? Pn.topHem - 0.008 * H - depth * 0.025 * H : pk.top + 0.018 * H - depth * 0.04 * H, zR = Math.max(zW, 0.5 * H);
+    let eW = under ? (Pn.hipOuter || 2) - 0.2 : pk.ease - 0.9, phW = pk.phi, wr, out;
+    // the arm must reach round the body (a big belly, a heavy coat): move the hand out and to the side until the elbow and forearm clear it
+    // a trouser pocket under a shirt hem: the hand goes down into the front-side of the thigh (inside the trouser leg)
+    const lp = legPts(M, rest, s), thighAt = (z) => { const t = clamp((lp[0][2] - z) / (lp[0][2] - lp[1][2])); return { c: V.lerp(lp[0], lp[1], t), t: t * 0.5 }; };
+    for (let it = 0; it < 10; it++) { let tp = torsoPoint(M, zR, phW, eW);
+      if (under) { const th = thighAt(zW), a = (Math.abs(phW) - 62 + 48) * D2R, d = [k * Math.sin(a), Math.cos(a), 0]; tp = V.add(th.c, V.mul(d, legRadius(M, th.t) + (Pn.legOuter || 1) - 0.6 + (eW - ((Pn.hipOuter || 2) - 0.2)))); }
+      wr = [tp[0], tp[1], zW]; const q = torsoAt(M, zR); out = V.norm([wr[0], wr[1] - q.cy, 0]);
+      const w0 = Wp(wr), pl = V.norm(V.add(Wd(out), V.add(Wd([0, -0.6, 0]), [0, 0, -0.2]))), r0 = ik2(sh, w0, M.upArm, M.foreArm, pl);
+      const hit = [r0.mid, V.lerp(sh, r0.mid, 0.6), V.lerp(r0.mid, r0.end, 0.5)].some((p) => bodyHit(Pn, p, armRadius(M, 0.5) * 0.7)); if (!hit) break; if (Math.abs(phW) < 84) phW += k * 4; else eW += 1; }
+    wrist = Wp(wr); pole = V.norm(V.add(Wd(V.mul(out, 1)), V.add(Wd([0, -0.6, 0]), [0, 0, -0.2]))); // elbow out and back
+    const HF = handRestFrame(rest, s), fing = Wd(V.norm(V.add([0, 0, -1], V.mul(out, -0.12)))), palm = Wd(V.mul(out, -1));
+    pocketQ = frameQ(V.norm(fing), V.norm(palm)).multiply(frameQ(HF.a, HF.n).invert()); }
   if (!wrist) { // FK-ish default: arm hangs with a little bend (relaxed), or fk { fwd, side, elbow } in degrees
     const fk = A.fk || { fwd: 4, side: hangSide(Pn), elbow: 14 };
     const qb = worldQ(B.chest);
@@ -134,7 +154,7 @@ function solveArm(Pn, P, s, f) {
     let side = fk.side || 0, sol = solve(side);
     if (!fk.free) for (let i = 0; i < 16; i++) { const pts = [V.lerp(sol.elb, sol.wrist, 0.5), sol.wrist, V.add(sol.wrist, V.mul(sol.fa, M.hand * 0.5))]; if (!pts.some((p) => bodyHit(Pn, p, M.H * 0.018))) break; side += 2; sol = solve(side); }
     wrist = sol.wrist; pole = V.sub(V.mul(sol.n, -1), [0, 0, 0.2]);
-  } else if (!A.free) { wrist = bodyPush(Pn, wrist, M.H * 0.02); }
+  } else if (!A.free && !A.pocket) { wrist = bodyPush(Pn, wrist, M.H * 0.02); }
   pole = pole || V.norm(V.add(V.mul(fwdOf(yaw), -0.6), V.add(V.mul(rt, k * 0.55), [0, 0, -0.55]))); // elbows point back, out and down
   const r = ik2(sh, wrist, M.upArm, M.foreArm, pole); Pn.reach = Pn.reach || {}; Pn.reach[s] = r.reach ? 0 : r.short;
   // bone rotations: upper arm and forearm, with twist from the anterior hints
@@ -144,7 +164,7 @@ function solveArm(Pn, P, s, f) {
   setWorldQ(B["upArm" + s], deltaQ(restUa, [0, 1, 0], ua, ant));
   // hand orientation: target quaternion (from a grip) or follow the forearm (relaxed wrist, palm toward the body)
   const HF = handRestFrame(rest, s);
-  let qh = A.handQ || null; let faUp;
+  let qh = A.handQ || pocketQ; let faUp;
   if (qh) { const t = new THREE.Vector3(...HF.t).applyQuaternion(qh); faUp = perp(V.add(V.mul([t.x, t.y, t.z], 0.7), V.mul(ant, 0.3)), fa) || ant; }
   else { faUp = perp(V.add(ant, V.mul(fw, 0.0)), fa) || ant; }
   setWorldQ(B["foreArm" + s], deltaQ(restFa, [0, 1, 0], fa, faUp));
