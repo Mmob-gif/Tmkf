@@ -93,7 +93,7 @@ const beadLen = (kind, d, len) => (len ?? (kind === "barrel" ? d * 1.25 : kind =
 export function makeMala(typeOrDef, o = {}) {
   const T = Object.assign({}, typeof typeOrDef === "string" ? MALA_TYPES[typeOrDef] || MALA_TYPES.rudraksha : typeOrDef, o);
   const n = o.beads ?? T.n, d = T.d, rnd = rng(o.seed ?? 17);
-  const knotL = T.knots ? Math.max(0.16, d * 0.22) : 0, gap = (T.gap ?? 0.02);
+  const knotL = T.knots ? Math.max(0.16, d * 0.22) : 0, gap = (T.gap ?? 0.02); // gap: a fraction of the bead size; for flowers in cm (negative = the flowers press into each other)
   // node list: the guru first (if any), then the beads; markers / spacers / decades replace some beads
   const nodes = [];
   if (T.guru) nodes.push({ kind: T.guru.bead, d: T.guru.d, len: T.guru.len, col: T.guru.col || T.col, guru: true });
@@ -107,7 +107,7 @@ export function makeMala(typeOrDef, o = {}) {
   }
   const N = nodes.length;
   // spacing along the thread between node centres
-  const L = nodes.map((nd, i) => { const nx = nodes[(i + 1) % N]; return beadLen(nd.kind, nd.d, nd.len) / 2 + beadLen(nx.kind, nx.d, nx.len) / 2 + knotL + gap * d + (T.chain ? d * 0.35 : 0); }).map((x) => Math.max(0.15, x));
+  const L = nodes.map((nd, i) => { const nx = nodes[(i + 1) % N]; return beadLen(nd.kind, nd.d, nd.len) / 2 + beadLen(nx.kind, nx.d, nx.len) / 2 + knotL + (T.flower ? gap : gap * d) + (T.chain ? d * 0.35 : 0); }).map((x) => Math.max(0.15, x));
   const total = L.reduce((a, b) => a + b, 0);
   const group = G("mala:" + (o.type || "custom"));
   // instanced beads, one InstancedMesh per bead shape
@@ -228,5 +228,39 @@ export function wornMala(P, a) {
     const B = P.skel.bones.chest; const cpos = new THREE.Vector3(); B.getWorldPosition(cpos);
     R.draw(rope.p, [cpos.x, cpos.y, cpos.z]); if (tr) R.tassel.draw(tr.p); if (pr) R.pendant.draw(pr.p);
   });
+  return R;
+}
+
+// ---------------------------------------------------------------- a mala held in the hand for japa (acc { kind: "mala", hand: "R", japa: 1 })
+// the loop hangs over the middle finger between the thumb and the finger; with japa the thumb pulls one bead toward the palm
+// every `japa` seconds (default 1.2 s, a bead a breath): the pinned beads slide along the finger and the whole loop follows
+// (it swings, the hanging part rotates round). The hand takes the "japa" finger pose (index finger out) and the thumb moves
+// with each bead. Pass `from`/`to` frames to hold it only then (worn mode is a separate acc entry).
+import { HANDPOSE, applyHand } from "./hands.js";
+export function heldMala(P, a) {
+  const { M } = P, s = a.hand === "L" ? "L" : "R", type = a.type || (a.beads && a.beads < 80 ? "rudraksha54" : "rudraksha");
+  const R = makeMala(type, Object.assign({ seed: P.C.seed + 5 }, a.beads ? { beads: a.beads } : {}, a.col ? { col: a.col } : {}));
+  P.group.add(R.group); let rope = null, tr = null; const clock = SIMCLOCK({ fps: 30, sub: 3 }); const per = (a.japa === true ? 1.2 : a.japa || 0) * 30;
+  const wp = (nm) => { const b = P.skel.bones[nm]; b.updateMatrixWorld(true); const v = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld); return [v.x, v.y, v.z]; };
+  const grip = (f) => { // the pinch point between the thumb tip and the middle finger, the finger axis (tip -> palm), how far the current bead has moved
+    const m1 = wp("middle1" + s), m2 = wp("middle2" + s), t2 = wp("thumb2" + s), k = per ? f / per : 0, i = Math.floor(k), u = k - i;
+    return { at: V.lerp(m1, t2, 0.45), ax: V.norm(V.sub(m1, m2)), i, u }; };
+  const pinAt = (g) => { // node (i) sits u of a spacing past the pinch toward the palm, node (i+1) before it: the bead in the thumb moves smoothly
+    const n = R.N, a0 = g.i % n, a1 = (g.i + 1) % n, Ls = R.L[a0]; return [[a1, V.add(g.at, V.mul(g.ax, (g.u - 0.5) * Ls))], [a0, V.add(g.at, V.mul(g.ax, (g.u + 0.5) * Ls))]]; };
+  P.updaters.push((pose, f) => {
+    const on = (a.from == null || f >= a.from) && (a.to == null || f < a.to); R.group.visible = on; if (!on) return;
+    // the hand: japa fingers, the thumb flexing a little more as it pulls the bead in
+    const g0 = grip(f), hp = JSON.parse(JSON.stringify(HANDPOSE.japa)); if (per) { const pull = Math.sin(g0.u * Math.PI); hp.thumb[1] += 18 * pull; hp.thumb[2] += 14 * pull; } applyHand(P.skel, s, hp);
+    const col = bodyCollider(P, { pad: 0.05 }); const push = (p, r) => { let q = col.push(p, r); if (q[2] < r) q = [q[0], q[1], r]; return q; };
+    clock.to(f, {
+      start(ff) { const g = grip(ff); const n = R.N, tot = R.total, pts = [];
+        for (let i = 0; i < n; i++) { const t = ((i - g.i + n) % n) / n, ang = t * Math.PI * 2, depth = tot / 2 * 0.6; pts.push(V.add(g.at, [Math.sin(ang) * 3, 2 * Math.sin(ang), -depth * (1 - Math.cos(ang)) / 2])); }
+        rope = R.makeRope(pts); for (const [i, at] of pinAt(g)) rope.pin(i, at); rope.settle(200, push, 1 / 120);
+        if (R.tassel) { const top = rope.p[0]; tr = R.tassel.makeRope(top); tr.pin(0, top); tr.settle(40, push); } },
+      step(dt, ff) { const g = grip(ff); rope.pins.clear(); for (const [i, at] of pinAt(g)) rope.pin(i, at); rope.step(dt, push); if (tr) { tr.pin(0, V.add(rope.p[0], [0, 0, -R.nodes[0].d * 0.55])); tr.step(dt, push); } },
+    });
+    R.draw(rope.p); if (tr) R.tassel.draw(tr.p);
+  });
+  R.counted = (f) => (per ? Math.floor(f / per) : 0); // beads told so far
   return R;
 }

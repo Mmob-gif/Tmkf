@@ -12,7 +12,7 @@ import { toon, MAT, canvasTex } from "../core/mat.js";
 import { V, D2R, clamp, lerp, rng, shade } from "../core/util.js";
 import { torsoPoint, autoSkin, skinned, rigidSkin, headGeo } from "./body.js";
 import { headPt } from "./hair.js";
-import { wornMala } from "./malas.js";
+import { wornMala, heldMala } from "./malas.js";
 import { wornStethoscope } from "./stetho.js";
 import { buildWearAcc, tuckHair } from "./clothes.js";
 
@@ -24,7 +24,7 @@ export function buildAcc(P) {
   for (const a of C.acc) {
     if (buildWearAcc(P, a)) continue; // caps, masks, face shields, gloves, shoe covers, headscarves (char/clothes.js)
     if (a.kind === "stethoscope") wornStethoscope(P, a); // a real tube under gravity round the neck (char/stetho.js)
-    if (a.kind === "mala" || a.kind === "necklace" || a.kind === "garland") wornMala(P, a); // real strung beads on a thread (char/malas.js)
+    if (a.kind === "mala" || a.kind === "necklace" || a.kind === "garland") (a.hand ? heldMala(P, a) : wornMala(P, a)); // real strung beads on a thread (char/malas.js)
     if (a.kind === "earrings") { for (const sd of [-1, 1]) { const p = headPt(M, sd * 92, -22, 0.4); const g = a.style === "hoop" ? torus(1.1 * s, 0.18 * s, { rs: 6, ts: 16 }).rotateY(Math.PI / 2).translate(p[0], p[1], p[2] - 1.2 * s) : a.style === "jhumka" ? merge([sphere(0.45 * s, { seg: 8 }).translate(...p), cyl(0.3 * s, 0.9 * s, 1.2 * s, { seg: 12 }).translate(p[0], p[1], p[2] - 1.2 * s)]) : sphere(0.5 * s, { seg: 10 }).translate(...p);
       headG.add(mesh(g, toon(a.col || "#d9a520"), { name: "earring" })); } }
     if (a.kind === "bangles" || a.kind === "watch") { for (const sd of (a.kind === "watch" ? [a.hand || "L"] : ["R", "L"])) { const fa = skel.rest["foreArm" + sd], hd = skel.rest["hand" + sd], d = V.norm(V.sub(hd, fa)); const p = V.add(hd, V.mul(d, -2.2 * s)); const n = a.kind === "watch" ? 1 : a.n ?? 3; const parts = [];

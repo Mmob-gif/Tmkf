@@ -18,7 +18,7 @@ const scene = new THREE.Scene(); const env = buildEnv(scene, q.get("env") || "da
 scene.add(mesh(box(2000, 2000, 2, { base: false }), toon("#b8b0a0"), { at: [0, 0, -1] }));
 // outfit=preset,preset... (clothes kit presets, one person each, bodies taken from who= in turn); acc=a+b,c+d (per person); hair=style,...
 const outs = (q.get("outfit") || "").split(",").filter(Boolean), accs = (q.get("acc") || "").split(","), hairs = (q.get("hair") || "").split(",");
-const defs = outs.length ? outs.map((o, i) => { const b = cast[which[i % which.length]]; return Object.assign({}, b, { outfit: o === "-" ? b.outfit : o.split(/[+ ]/).map((k) => ({ kind: k })), acc: accs[i] ? accs[i].split(/[+ ]/).filter((k) => k !== "-").map((k) => { const [kind, style] = k.split(":"); return { kind, style }; }) : [], hair: hairs[i] ? Object.assign({}, b.hair, { style: hairs[i] }) : b.hair }); }) : which.map((id) => cast[id]);
+const defs = outs.length ? outs.map((o, i) => { const b = cast[which[i % which.length]]; return Object.assign({}, b, { outfit: o === "-" ? b.outfit : o.split(/[+ ]/).map((k) => ({ kind: k })), acc: accs[i] ? accs[i].split(/[+ ]/).filter((k) => k !== "-").map((k) => { const [kind, style, ...kv] = k.split(":"); const a = { kind, style }; if (kind === "mala" && style) a.type = style; for (const e of kv) { const [kk, vv] = e.split("="); a[kk] = isNaN(+vv) ? vv : +vv; } return a; }) : [], hair: hairs[i] ? Object.assign({}, b.hair, { style: hairs[i] }) : b.hair }); }) : which.map((id) => cast[id]);
 const people = defs.map((C) => { const P = buildPerson(C); scene.add(P.group); return P; });
 const hide = (q.get("hide") || "").split(",").filter(Boolean); const only = (q.get("only") || "").split(",").filter(Boolean);
 for (const P of people) P.group.traverse((o) => { if (!o.isMesh) return; if (hide.some((h) => o.name.startsWith(h))) o.visible = false; if (only.length && !only.some((h) => o.name.startsWith(h))) o.visible = false; });
@@ -31,12 +31,13 @@ for (let pi = 0; pi < people.length; pi++) {
   const P = people[pi]; people.forEach((o) => (o.group.visible = o === P)); const M = P.M;
   const pose = { root: [0, 0, M.zHip + 0.012 * M.H], yaw: 0, wear: {} };
   if (poseName === "arms") { pose.arms = { R: { fk: { fwd: 60, side: 10, elbow: 70 } }, L: { fk: { fwd: 20, side: 35, elbow: 20 } } }; pose.hands = { R: "fist", L: "open" }; pose.spine = { pitch: 8 }; pose.head = { twist: 20 }; }
+  if (poseName === "japa") { pose.arms = { R: { fk: { fwd: 25, side: 12, elbow: 95, twist: 0 } }, L: { fk: { fwd: 5, side: 8, elbow: 15 } } }; }
   if (poseName === "pocket") { pose.arms = { R: { pocket: { depth: 1 } }, L: { pocket: { depth: 0.5 } } }; }
   if (poseName === "step") { const H = M.H; pose.legs = { R: { ankle: [0.05 * H, 0.16 * H, M.zAnkle + 3], pitch: 15 }, L: { ankle: [-0.05 * H, -0.14 * H, M.zAnkle + 1], pitch: -10, toe: 25 } }; pose.root = [0, 0.01 * H, M.zHip - 0.02 * H]; }
   P.pose(pose, 0);
   const H = M.H; env.fitShadow([0, 0, 0], 300);
   const zf = Number(q.get("z") || 0.52), span = Number(q.get("span") || 1.12), el = Number(q.get("el") || 0);
-  views2.forEach((ang, vi) => { if (mouths.length) { const m = { ...SHAPES[mouths[vi]] }; pose.face = { expr: q.get("expr") || "neutral", mouth: m, vis: mouths[vi], open: m.open }; P.pose(pose, vi + 1); } const d = H * 4.4, f = fwdOf(ang); cam.position.set(f[0] * d, f[1] * d, H * zf + H * 0.08 + d * Math.sin(el * Math.PI / 180)); cam.up.set(0, 0, 1); cam.lookAt(0, 0, H * zf); cam.fov = 2 * Math.atan((H * span / 2) / d) * 180 / Math.PI; cam.aspect = CFG.W / CFG.H; cam.updateProjectionMatrix();
+  views2.forEach((ang, vi) => { if (mouths.length) { const m = { ...SHAPES[mouths[vi]] }; pose.face = { expr: q.get("expr") || "neutral", mouth: m, vis: mouths[vi], open: m.open }; P.pose(pose, vi + 1); } const d = H * 4.4, f = fwdOf(ang); cam.position.set(f[0] * d, f[1] * d, H * zf + H * 0.08 + d * Math.sin(el * Math.PI / 180)); cam.up.set(0, 0, 1); const ax = (q.get("ax") || "0,0").split(",").map((v) => Number(v) * H); cam.position.x += ax[0]; cam.position.y += ax[1]; cam.lookAt(ax[0], ax[1], H * zf); cam.fov = 2 * Math.atan((H * span / 2) / d) * 180 / Math.PI; cam.aspect = CFG.W / CFG.H; cam.updateProjectionMatrix();
     draw(scene, cam, { ink: true }); const out = document.getElementById("c"); const cw = CFG.H * tileW / tileH; sx.drawImage(out, (CFG.W - cw) / 2, 0, cw, CFG.H, vi * tileW, pi * tileH, tileW, tileH); });
 }
 if (q.get("dbg")) for (const P of people) for (const d of P.drapes) if (d.pts) console.log(d.s.name, d.pts.map((r) => r.reduce((a, p) => a + Math.hypot(p[0], p[1]), 0) / r.length).map((v, i) => i + ":" + v.toFixed(1) + "@" + d.pts[i][0][2].toFixed(1)).join(" "));

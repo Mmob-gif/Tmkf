@@ -66,6 +66,8 @@ export const HANDPOSE = {
   point: { thumb: [35, 30, 20, 55], index: [2, 4, 2, 2], middle: [85, 95, 60, 0], ring: [88, 96, 60, 0], pinky: [90, 94, 58, 0] },
   pinch: { thumb: [22, 25, 20, 55], index: [38, 45, 20, 0], middle: [30, 40, 18, 0], ring: [36, 44, 20, 0], pinky: [42, 46, 20, 0] },
   cup: { thumb: [15, 15, 10, 35], index: [30, 30, 15, 0], middle: [32, 32, 16, 0], ring: [34, 32, 16, 0], pinky: [36, 32, 16, 0] },
+  // japa: the mala over the middle finger, the thumb pulls the beads one by one, the index finger stays out (it does not touch the mala)
+  japa: { thumb: [28, 30, 22, 62], index: [6, 10, 6, 10], middle: [42, 58, 22, 0], ring: [48, 58, 24, -2], pinky: [54, 60, 24, -5] },
   namaste: { thumb: [0, 2, 0, -5], index: [2, 3, 2, 0], middle: [2, 3, 2, 0], ring: [2, 3, 2, 0], pinky: [3, 3, 2, 0] },
 };
 export function lerpHand(a, b, t) { const o = {}; for (const k of FINGERS) o[k] = a[k].map((v, i) => v + (b[k][i] - v) * t); return o; }

@@ -13,7 +13,7 @@ import { V, fwdOf, rightOf, clamp, eio } from "../core/util.js";
 // ================================================================ CAST (body first, then the clothes, then the things they wear)
 const CAST = {
   baba: PERSON({ id: "baba", sex: "m", age: 70, H: 172, build: "slim", skin: "#b98055", hair: { style: "jata", col: "#b9b4aa" }, beard: { style: "long", col: "#dedad2", len: 0.16 }, face: { tika: true, tilak: true, wrinkles: true },
-    outfit: [{ kind: "robe", col: "#e08a2c" }, { kind: "shawl", col: "#c4581f", over: "L" }, { kind: "bare" }], acc: [{ kind: "mala", beads: 54 }, { kind: "bandage" }], marks: { wound: { x: 0.2, z: 0.52, len: 0.3 } } }),
+    outfit: [{ kind: "robe", col: "#e08a2c" }, { kind: "shawl", col: "#c4581f", over: "L" }, { kind: "bare" }], acc: [{ kind: "mala", type: "rudraksha_sadhu", beads: 80 }, { kind: "bandage" }], marks: { wound: { x: 0.2, z: 0.52, len: 0.3 } } }),
   nisha: PERSON({ id: "nisha", sex: "f", age: 27, H: 160, skin: "#c99a74", hair: { style: "bun", col: "#1c1411" }, face: { bindi: true },
     outfit: [{ kind: "scrubs", col: "#4f86b8" }, { kind: "pants", col: "#34405e" }, { kind: "labcoat", col: "#f2f3f5" }, { kind: "shoes", col: "#3a3030" }], acc: [{ kind: "stethoscope" }, { kind: "earrings", style: "stud" }, { kind: "watch", hand: "L" }] }),
   kabir: PERSON({ id: "kabir", sex: "m", age: 30, H: 175, skin: "#b88660", hair: { style: "short", col: "#18120e" }, beard: { style: "stubble" },

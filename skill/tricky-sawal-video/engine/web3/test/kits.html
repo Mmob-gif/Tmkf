@@ -22,7 +22,7 @@ let ground = null; const setGround = (cuts) => { if (ground) scene.remove(ground
 const cam = new THREE.PerspectiveCamera(30, CFG.W / CFG.H, 2, 400000);
 const tileW = Number(q.get("tw") || 400), tileH = Number(q.get("th") || 320); const sheet = document.getElementById("sheet"); sheet.width = tileW * views.length; sheet.height = tileH * kinds.length; const sx = sheet.getContext("2d");
 for (let ki = 0; ki < kinds.length; ki++) {
-  const [kn, kt] = kinds[ki].split(":"); const k = makeKit(kn, { id: kn, type: kt, kind: kt, seed: 3 + ki }); if (st) k.set(st, 20); else k.update(20); const pl = k.def.place, lift = pl === "hang" ? (k.def.size?.[2] || 40) + 30 : pl === "wall" ? (k.def.mountZ ?? 160) : 0; k.place([0, 0, lift]); scene.add(k.group);
+  const [kn, kt, ks] = kinds[ki].split(":"); const k = makeKit(kn, { id: kn, type: kt, kind: kt, style: ks, seed: 3 + ki }); if (st) k.set(st, 20); else k.update(20); const pl = k.def.place, lift = pl === "hang" ? (k.def.size?.[2] || 40) + 30 : pl === "wall" ? (k.def.mountZ ?? 160) : 0; k.place([0, 0, lift]); scene.add(k.group);
   setGround(k.cut); const bb = new THREE.Box3().setFromObject(k.group); let back = null;
   if (pl === "hang") { back = mesh(box(Math.max(60, bb.max.x - bb.min.x + 40), 14, 10), toon("#8a6a48"), { at: [0, 0, lift + 5] }); scene.add(back); }
   if (pl === "wall") { back = mesh(box(Math.max(200, (bb.max.x - bb.min.x) * 1.4), 12, Math.max(lift + 80, bb.max.z - bb.min.z + 60), { base: true }), toon("#d8cdb4"), { at: [0, -6, 0] }); scene.add(back); }
