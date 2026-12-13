@@ -359,15 +359,17 @@ function makeDrape(P, s) {
       l.x *= rt / r; l.y = q.cy + dy * rt / r; l.applyMatrix4(Mp); return [l.x, l.y, l.z]; };
     const boxes = (pose.colliders || []);
     const vel = pose.vel || [0, 0, 0], wind = pose.wind || [0, 0, 0];
+    // "down" for the cloth: gravity; on a body lying down the skirt lies along the legs (the body's own down) and sags a little to the bed
+    const Uw = (() => { const v = new THREE.Vector3(0, 0, 1).transformDirection(Mp); return [v.x, v.y, v.z]; })(), g = pose.lying ? V.norm(V.add(V.mul(Uw, -1), [0, 0, -0.22])) : [0, 0, -1];
     // 1. initial guess: march each thread down from the top ring, flowing over whatever it meets
     if (topSkin) for (const nm of ["pelvis", "thighR", "thighL", "shinR", "shinL", "spine"]) skel.bones[nm] && skel.bones[nm].updateMatrixWorld(true);
     const T = topSkin ? top.map((_, j) => topSkin(j)) : top.map(W), outDir = top.map((t) => { const o = V.norm([t[0], t[1], 0]); const v = new THREE.Vector3(...o).transformDirection(Mp); return [v.x, v.y, v.z]; });
     for (let j = 0; j < cols; j++) { pts[0][j] = pushAlong(T[j], caps, outDir[j], 0.2); let p = pts[0][j]; // the waist ring stays sewn on, but a thigh swinging into it carries it out
-      for (let i = 1; i <= rows; i++) { const u = i / rows; let dir = V.norm(V.add([0, 0, -1], V.add(V.mul(outDir[j], slope), V.add(V.mul(vel, -0.02 * u), V.mul(wind, 0.01 * u))))); let q = V.add(p, V.mul(dir, segL));
+      for (let i = 1; i <= rows; i++) { const u = i / rows; let dir = V.norm(V.add(g, V.add(V.mul(outDir[j], slope), V.add(V.mul(vel, -0.02 * u), V.mul(wind, 0.01 * u))))); let q = V.add(p, V.mul(dir, segL));
         q = hipPush(pushOut(pushAlong(q, caps, outDir[j], 0.6), [], boxes, 0.6)); const d = V.sub(q, p); q = V.add(p, V.mul(V.norm(d), segL)); q = hipPush(pushOut(pushAlong(q, caps, outDir[j], 0.6), [], boxes, 0.6)); pts[i][j] = q; p = q; } }
     // 2. relax (distance constraints along threads, max/min round the rings, collisions), top row pinned
     for (let it = 0; it < 14; it++) {
-      for (let i = 1; i <= rows; i++) for (let j = 0; j < cols; j++) { const p = pts[i][j], a = pts[i - 1][j]; const d = V.sub(p, a); { const h = Math.hypot(d[0], d[1]); if (d[2] > -0.45 * h) d[2] = -0.45 * h - 0.01; } /* a hanging thread always runs downhill */ const L0 = V.len(d) || 1; pts[i][j] = V.add(a, V.mul(d, segL / L0)); pts[i][j][2] -= 0.15; }
+      for (let i = 1; i <= rows; i++) for (let j = 0; j < cols; j++) { const p = pts[i][j], a = pts[i - 1][j]; const d = V.sub(p, a); { const pr = V.dot(d, g), h = V.len(V.sub(d, V.mul(g, pr))); if (pr < 0.45 * h) { const k = 0.45 * h - pr + 0.01; d[0] += g[0] * k; d[1] += g[1] * k; d[2] += g[2] * k; } } /* a hanging thread always runs downhill */ const L0 = V.len(d) || 1; pts[i][j] = V.add(a, V.mul(d, segL / L0)); pts[i][j][2] -= 0.15; }
       for (let i = 1; i <= rows; i++) for (let j = 0; j < cols - (closed ? 0 : 1); j++) { const j2 = (j + 1) % cols, a = pts[i][j], b = pts[i][j2]; const d = V.sub(b, a), L0 = V.len(d) || 1, r = hLen[i][j];
         const tgt = L0 > r * 1.04 ? r * 1.04 : L0 < r * 0.2 ? r * 0.2 : L0; /* cloth bunches up round a ring freely (it folds), it never stretches */ if (tgt !== L0) { const c = V.mul(d, (L0 - tgt) / L0 * 0.5); pts[i][j] = V.add(a, c); pts[i][j2] = V.sub(b, c); } }
       for (let i = 1; i <= rows; i++) for (let j = 0; j < cols; j++) pts[i][j] = hipPush(pushOut(pushAlong(pts[i][j], caps, outDir[j], 0.5), [], boxes, 0.5));

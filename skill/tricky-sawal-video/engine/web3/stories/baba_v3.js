@@ -66,8 +66,9 @@ N.face(1008, "shocked", 60); N.look(960, 1060, "baba"); B.look(960, 1060, "nisha
 const Y0 = 1061;
 const WY = WORLD({ id: "godown", env: "night", ground: "#6d5f4a" });
 WY.kit("godown", "godown", { at: [0, 400], st: { door0: 0.75, shutter0: 0 } });
-WY.kit("cot", "cot", { on: ["godown", "sleep", [-56, 0]], yaw: 0 });
-WY.kit("cot2", "cot", { on: ["godown", "sleep", [56, 0]], yaw: 0, o: { durrieCol: "#8a3e5a" } });
+// "उनकी बाँह पर सिर रखे सो रही थी एक छोटी सी बच्ची": ONE wide charpai; the chowkidar on his back, his arm out; the girl curled on
+// her side with her head on his arm; one razai over both of them
+WY.kit("cot", "cot", { on: ["godown", "sleep", [0, 0]], yaw: 0, o: { size: "wide", pillowX: -22 } });
 WY.kit("bulb", "bulb", { at: [-300, 420, 360], st: { on: true } });
 WY.kit("lamp", "streetlight", { at: [-620, -260], yaw: 90, st: { on: true } });
 WY.kit("drain", "drain", { at: [200, -150], yaw: 90 });
@@ -76,8 +77,9 @@ WY.kit("drum", "drum", { at: [520, -60] });
 WY.kit("crate", "crate", { at: [430, -90], yaw: 10 });
 WY.kit("lantern", "lantern", { at: [-330, 260], st: { on: true } });
 const K = WY.actor(CAST.kabir, { at: [-120, -560], yaw: 20 });
-WY.actor(CAST.chow, { lie: { on: "cot", side: "back", head: 0, at: [0, -4], armOut: "R" } });
-WY.actor(CAST.girl, { lie: { on: "cot2", side: "L", head: 0, at: [0, 4] } });
+WY.actor(CAST.chow, { lie: { on: "cot", side: "back", head: 0, at: [-22, -4], armOut: "L" } });
+WY.actor(CAST.girl, { lie: { on: "cot", side: "R", head: 0, at: [20, -12], pose: "curl", headOn: { actor: "chow", arm: "L" } } });
+WY.blanket("razai", { on: "cot", over: ["chow", "girl"], size: [140, 140], at: [-6, -26], col: "#7a2f3a", print: "razai" });
 K.walk(Y0 + 2, [[40, -330]], { speed: 120 });
 K.pickup(Y0 + 52, 32, "bottle", "R", { to: "side" });
 K.walk(Y0 + 90, [[130, -235]], { speed: 100, face: 0 });
@@ -131,7 +133,7 @@ S({ a: 1010, b: 1060, world: WC, name: "15 Nisha shock", subject: "nisha", line:
 S({ a: 1061, b: 1140, world: WY, name: "16 wide yard", subject: "kabir", fade: { in: 12 }, cam: (f, t) => CAM.move(CAM.fixed([620, -900, 230], [0, -200, 120], 24), CAM.fixed([540, -820, 210], [20, -180, 110], 26), t, 79) });
 S({ a: 1141, b: 1180, world: WY, name: "17 grabs bottle", subject: "kabir", cam: CAM.fixed([340, -560, 120], [80, -270, 85], 30), dof: { focus: "kabir", far: 4 } });
 S({ a: 1181, b: 1236, world: WY, name: "18 pours", subject: "kabir", cam: CAM.fixed([420, -470, 100], [150, -190, 75], 26), dof: { focus: "kabir", far: 3 } });
-S({ a: 1237, b: 1260, world: WY, name: "19 sleepers inside", subject: "chow", cam: (f) => { const a = WY.kitPos("cot"), b = WY.kitPos("cot2"), m = V.lerp(a, b, 0.5); return { pos: V.add(m, [250, -90, 150]), look: V.add(m, [0, 0, 40]), mm: 28 }; }, fade: { out: 10 } });
+S({ a: 1237, b: 1260, world: WY, name: "19 sleepers inside", subject: "chow", cam: (f) => { const k = WY.kits.cot.inst; return { pos: k.toWorld([-120, 95 + (f - 1237) * 0.5, 215]), look: k.toWorld([8, 28, 46]), mm: 30 }; /* from his side, a little above: his face up, hers turned to him */ }, fade: { out: 10 } });
 // trail
 S({ a: 1261, b: 1360, world: WP, name: "20 to the fort", subject: "baba", fade: { in: 14 }, cam: (f, t) => { const A = anchor(WP, "baba", f); return { pos: V.add(A.root, [60, -650, 140]), look: V.add(A.chest, [-150, 900, 150 + t * 0.5]), mm: 30 }; } });
 S({ a: 1361, b: 1470, world: WP, name: "21 footprints tilt up", fade: { out: 14 }, cam: (f, t) => { const old = prints.filter((p) => p.f < 1245), pr = old[old.length - 1], p0 = pr.pos, fw = fwdOf(pr.yaw), rt = rightOf(pr.yaw); const base = V.add(p0, V.add(V.mul(fw, -80), V.add(V.mul(rt, 4), [0, 0, 34])));

@@ -63,7 +63,7 @@ export function posePerson(Pn, P, f) {
   // root + spine chain (FK). pitch + = bend forward, roll + = lean to the right, twist + = turn to the right
   B.pelvis.position.set(...P.root);
   const qYaw = qYPR(yaw, 0, 0); if (P.pelvisQ) B.pelvis.quaternion.copy(P.pelvisQ); else B.pelvis.quaternion.copy(qYaw.clone().multiply(rotYPR(P.pelvis))); // pelvisQ: lying / any whole-body orientation
-  const sp = P.spine || {}, br = Math.sin((f + Pn.C.seed) * 0.21) * (P.breath ?? 1) * 0.6;
+  const sp = P.spine || {}, br = Math.sin((f + Pn.C.seed * 7) * (P.breathRate ?? 0.21)) * (P.breath ?? 1) * 0.6; // breathRate rad / frame: awake ~0.21, asleep ~0.055 (a slow deep breath every ~4 s)
   B.spine.quaternion.copy(qYPR((sp.twist || 0) * 0.45, -(sp.pitch || 0) * 0.5, (sp.roll || 0) * 0.5));
   B.chest.quaternion.copy(qYPR((sp.twist || 0) * 0.55, -(sp.pitch || 0) * 0.5 - br, (sp.roll || 0) * 0.5));
   // neck + head, with look-at split 35 / 65 between them

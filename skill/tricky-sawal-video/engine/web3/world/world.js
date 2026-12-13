@@ -31,6 +31,9 @@ import { makeGait } from "../motion/gait.js";
 import { standPose, sitPose, liePose, squatPose, kneelPose, standSpotFor, blendPose, bump, angD, basisQ, yawQ } from "../motion/poses.js";
 import { tube, sphere } from "../core/geo.js";
 import { lipSchedule, babbleSchedule } from "../char/lipsync.js";
+import { CLOTH, beddingTex } from "../phys/cloth.js";
+import { bodyCollider, worldPush } from "../phys/bodycol.js";
+import { canvasTex } from "../core/mat.js";
 
 export const WORLDS = {};
 const FPS = 30;
@@ -80,6 +83,23 @@ export function WORLD(o = {}) {
   W.slide = (f, dur, id, from, to, o2 = {}) => { W.kits[id].slides.push({ f, dur, from, to, yaw: o2.yaw, ease: o2.ease || "lin", roll: o2.roll !== false }); return W; };
   W.cue = (f, name, o2 = {}) => { W.cues.push(Object.assign({ f, name, world: W.id }, o2)); return W; };
   W.note = (t) => W.notes.push(t);
+  // a razai / blanket / sheet over sleepers on a bed: W.blanket(id, { on: kitId, anchor: "top", size: [across, along], at: [dx, dy],
+  // over: [actor ids], col, print: "razai" | "check" | "plain", from: f }). It is dropped once the sleepers are posed and settles
+  // over them (their shapes show through, the edges hang over the bed's sides); it stays as it fell while they sleep.
+  W.blankets = []; W.blanket = (id, o2) => { W.blankets.push({ id, o: o2, mesh: null }); return W; };
+  function dropBlanket(bl) { const o2 = bl.o, k = W.kits[o2.on], a = k.inst.anchorWorld(o2.anchor || "top"), r = rightOf(a.yaw), fw = fwdOf(a.yaw), [w, l] = o2.size || [140, 120], off = o2.at || [0, 0];
+    const nx = Math.round(w / 4) + 1, ny = Math.round(l / 4) + 1, z0 = a.at[2] + (o2.dropH ?? 42);
+    const C = CLOTH({ nx, ny, r: 1.4, at: (i, j) => { const u = off[0] + (i / (nx - 1) - 0.5) * w, v = off[1] + (j / (ny - 1) - 0.5) * l; return [a.at[0] + r[0] * u + fw[0] * v, a.at[1] + r[1] * u + fw[1] * v, z0]; } });
+    const bodies = (o2.over || []).map((id) => W.actors[id]).filter(Boolean).map((A) => bodyCollider(A.P, { pad: 0.4 })), gz = W.groundAt ? W.groundAt(a.at[0], a.at[1]) : 0, wpush = worldPush(k.inst.worldColliders(), gz);
+    // the sleepers' loose clothes (frock, kurta skirt, dhoti...) are under the razai too: their surface points, hashed, push it out
+    const cell = 4, hash = new Map(), hk = (x, y, z) => x + "," + y + "," + z, cR = 1.8;
+    for (const id of o2.over || []) { const A = W.actors[id]; if (!A) continue; for (const d of A.P.drapes || []) { const pa = d.mesh && d.mesh.geometry.attributes.position; if (!pa) continue;
+      for (let k = 0; k < pa.count; k++) { const v = [pa.getX(k), pa.getY(k), pa.getZ(k)], key = hk(...v.map((c) => Math.floor(c / cell))); (hash.get(key) || hash.set(key, []).get(key)).push(v); } } }
+    const clothPush = (p, rr) => { let q = p; const c = q.map((v) => Math.floor(v / cell)), R = cR + rr; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) { const l = hash.get(hk(c[0] + dx, c[1] + dy, c[2] + dz)); if (!l) continue;
+        for (const v of l) { const d = V.sub(q, v), L = V.len(d); if (L < R) { const n = L > 1e-4 ? V.mul(d, 1 / L) : [0, 0, 1]; q = V.add(v, V.mul(n[2] < -0.3 ? [n[0], n[1], -n[2]] : n, R)); } } } return q; }; // never pushed under the cloth
+    C.drop(o2.steps ?? 240, (p, rr) => { let q = p; for (const b of bodies) q = b.push(q, rr); if (hash.size) q = clothPush(q, rr); return wpush(q, rr); });
+    bl.mesh = C.mesh(toon("#ffffff", { map: beddingTex(o2.print || "razai", o2.col || "#7a2f3a", canvasTex) }), { thick: o2.thick ?? 1.2 }); bl.mesh.name = "blanket:" + bl.id; W.scene.add(bl.mesh); bl.cloth = C; }
+
   W.fx = (kind, f0, f1, o2 = {}) => { W.fxs.push({ kind, f0, f1, o: o2 }); return W; };
   W.stateAt = (k, f) => { const st = Object.assign({}, k.st0); const ev = W.events.filter((e) => e.id === k.id && e.f <= f).sort((a, b) => a.f - b.f);
     for (const e of ev) { if (e.type === "set") Object.assign(st, e.st); else { const t = eio(clamp((f - e.f) / e.dur)); for (const [key, v] of Object.entries(e.st)) { const a = st[key]; st[key] = typeof v === "number" && typeof a === "number" ? lerp(a, v, t) : typeof v === "number" ? lerp(a ? 1 : 0, v, t) : t > 0.5 ? v : a; } } }
@@ -102,6 +122,7 @@ export function WORLD(o = {}) {
     for (const A of W.alist) A.pre(f);
     for (const A of W.alist) A.final(f);
     for (const fx of W.fxs) updFx(W, fx, f);
+    for (const bl of W.blankets) { if (!bl.mesh && f >= (bl.o.from ?? -1e9)) dropBlanket(bl); if (bl.mesh) bl.mesh.visible = f >= (bl.o.from ?? -1e9) && f <= (bl.o.to ?? 1e9); }
   };
   const flyPlace = (fl, f) => { const t = clamp((f - fl.f0) / (fl.f1 - fl.f0)); const p = V.lerp(fl.from, fl.to, t); p[2] += fl.h * 4 * t * (1 - t); return { at: p, yaw: fl.yaw + fl.spin * t, pitch: fl.tumble * t }; };
   return W;
@@ -251,10 +272,21 @@ function makeActor(W, C, opt) {
     for (const s of ["R", "L"]) { const ar = pose.arms[s]; if (!ar) continue; if (ar.rest) { const t = restHand(s, ar.rest); const w = ar.restW ?? 1; const m = w >= 1 ? t : mixT0(natural0(s), t, w); pose.arms[s] = { wrist: m.w, handQ: m.q, pole: t.pole }; if (w > 0.5) pose.hands[s] = "relaxed"; } }
     const held = handsAt(f, pose); pose.wear = wearAt(f); pose.face = faceAt(f); lookAt(f, pose); 
     pose.colliders = W.collidersNear ? W.collidersNear(A.cur.pelvis, 120) : null;
+    if (pose.headOn) headOnArm(pose);
     P.pose(pose, f); A.pose = pose;
     // held objects follow the hand exactly
     for (const h of held) { const k = W.kits[h.obj]; const g = k.inst.grips[h.gk]; const m = heldMatrix(P, h.s, h.obj + ":" + h.gk, g); W.applyPlace(k, { mat: m }, f); }
     A.cur.hand = { R: { w: wp(B.handR), q: wq(B.handR) }, L: { w: wp(B.handL), q: wq(B.handL) } }; };
+
+  // a sleeper whose head rests on another sleeper's arm (lie: { headOn: { actor, arm: "L", u: 0.4 } }): the other is posed first
+  // (actors are posed in the order they were added); the head is moved onto the upper arm (u along shoulder -> elbow): the body
+  // slides along the bed under it, the neck bends so the head sits on top of the arm instead of in it
+  function headOnArm(pose) { const o = pose.headOn, Bo = W.actors[o.actor]; if (!Bo || !Bo.P) return; const OB = Bo.P.skel.bones, s = o.arm || "L";
+    const sh = wp(OB["upArm" + s]), el = wp(OB["foreArm" + s]), c = V.lerp(sh, el, o.u ?? 0.38), armR = 0.03 * Bo.C.M.H + 1.2;
+    const hd = wp(B.head), nk = wp(B.neck), up = V.norm(V.sub(hd, nk)), hc = V.add(hd, V.mul(up, 0.045 * H)); // head centre (pre pass)
+    const want = [c[0], c[1], c[2] + armR + 0.068 * H]; const d = V.sub(want, hc), dxy = [d[0], d[1], 0];
+    pose.root = V.add(pose.root, dxy); pose.legs = Object.assign({}, pose.legs); for (const k of ["R", "L"]) if (pose.legs[k] && pose.legs[k].ankle) pose.legs[k] = Object.assign({}, pose.legs[k], { ankle: V.add(pose.legs[k].ankle, dxy) });
+    const tilt = Math.atan2(d[2], 0.11 * H) / D2R * (pose.lying === "L" ? -1 : 1) * (o.sign ?? 1); pose.neck = Object.assign({}, pose.neck, { roll: (pose.neck.roll || 0) + tilt * 0.45 }); pose.head = Object.assign({}, pose.head, { roll: (pose.head.roll || 0) + tilt * 0.55 }); }
 
   // body adjustments the hands need before the skeleton pass (bending down to pick up from low places)
   function bodyAdjust(bp, f) { for (const a of A.acts) { if (f < a.f0 - 1 || f > a.f1 + 1 || !(a.kind === "pickup" || a.kind === "putdown")) continue; const k = W.kits[a.o.obj]; if (!k) continue;

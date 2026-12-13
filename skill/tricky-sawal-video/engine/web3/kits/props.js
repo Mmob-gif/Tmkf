@@ -49,8 +49,10 @@ KIT.def("table", { label: "table", size: [100, 60, 75], place: "floor",
     K.m(box(W - 8, 2, 8, { r: 0.4 }), shade(col, -0.08), { at: [0, -D / 2 + 3, H - 7] }); K.m(box(W - 8, 2, 8, { r: 0.4 }), shade(col, -0.08), { at: [0, D / 2 - 3, H - 7] });
     K.anchor("top", { at: [0, 0, H], size: [W - 6, D - 6] }); K.box([0, 0, H - 1.5], [W / 2, D / 2, 1.5], { name: "top" }); for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) K.box([x * (W / 2 - 4), y * (D / 2 - 4), (H - 3) / 2], [2, 2, (H - 3) / 2], { name: "leg" }); } });
 // a charpai (rope cot): four turned legs, side rails, woven rope bed (a pattern texture), a cotton durrie + pillow on it
-KIT.def("cot", { label: "charpai (rope cot) with durrie and pillow", size: [96, 196, 50], place: "floor",
-  build(K, o) { const wood = o.col || "#7a5130", W = 92, L = 190, H = 44;
+// sizes: single 92 x 190 (default), wide 122 x 196 (two sleep on it: a parent and a child), child 70 x 130, or o.W / o.L
+const COT_SIZE = { single: [92, 190], wide: [122, 196], child: [70, 130], double: [150, 200] };
+KIT.def("cot", { label: "charpai (rope cot) with durrie and pillow; sizes single / wide / child / double", size: [96, 196, 50], place: "floor",
+  build(K, o) { const wood = o.col || "#7a5130", sz = COT_SIZE[o.size] || COT_SIZE.single, W = o.W || sz[0], L = o.L || sz[1], H = o.H || (L < 160 ? 38 : 44);
     const rope = canvasTex(256, 512, (x, w, h) => { x.fillStyle = "#cdb185"; x.fillRect(0, 0, w, h); x.strokeStyle = "#a8895e"; x.lineWidth = 7; for (let i = -h; i < w + h; i += 18) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + h, h); x.stroke(); x.beginPath(); x.moveTo(i + h, 0); x.lineTo(i, h); x.stroke(); } });
     K.m(box(W - 10, L - 10, 1.4, { r: 0.2 }), toon("#ffffff", { map: rope }), { at: [0, 0, H - 2.4], name: "ropebed" });
     for (const x of [-1, 1]) K.m(box(5.5, L, 6, { r: 1 }), wood, { at: [x * (W / 2 - 2.75), 0, H - 3] });
@@ -58,7 +60,7 @@ KIT.def("cot", { label: "charpai (rope cot) with durrie and pillow", size: [96, 
     for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) K.m(lathe([[3.2, 0], [3.6, 6], [2.6, 14], [3.8, 22], [2.8, 32], [3.4, 40], [3.2, H + 2]], 12), shade(wood, -0.1), { at: [x * (W / 2 - 2.75), y * (L / 2 - 2.75), 0] });
     if (o.durrie !== false) { const dur = canvasTex(256, 512, (x, w, h) => { x.fillStyle = o.durrieCol || "#3e5a8a"; x.fillRect(0, 0, w, h); for (let i = 0; i < h; i += 40) { x.fillStyle = i % 80 ? "#c9473c" : "#e0c27a"; x.fillRect(0, i, w, 10); } });
       K.m(box(W - 16, L - 22, 1.6, { r: 0.6 }), toon("#ffffff", { map: dur }), { at: [0, -4, H - 0.6], name: "durrie" }); }
-    if (o.pillow !== false) K.m(displace(box(46, 28, 11, { r: 5, seg: 4 }), 0.6, 0.15, 3), o.pillowCol || "#e9e2d0", { at: [0, L / 2 - 26, H + 5], name: "pillow" });
+    if (o.pillow !== false) K.m(displace(box(Math.min(46, W - 30), 28, 11, { r: 5, seg: 4 }), 0.6, 0.15, 3), o.pillowCol || "#e9e2d0", { at: [o.pillowX || 0, L / 2 - 26, H + 5], name: "pillow" });
     K.anchor("top", { at: [0, 0, H + 0.6], size: [W - 16, L - 22] }); K.anchor("head", { at: [0, L / 2 - 26, H + 10] });
     K.seat({ id: "edge", at: [W / 2 - 14, 0, H], yaw: 90, h: H });
     K.box([0, 0, H - 2.5], [W / 2, L / 2, 3.5], { name: "bed" }); for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) K.box([x * (W / 2 - 2.75), y * (L / 2 - 2.75), H / 2], [3, 3, H / 2], { name: "leg" }); } });

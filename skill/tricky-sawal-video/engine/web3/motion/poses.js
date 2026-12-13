@@ -46,8 +46,22 @@ export function liePose(C, bed, o = {}) {
     if (side === "back") { const a = V.add(hips[s], V.add(V.mul(U, -legL), V.mul(V.cross(F, U), k * 0.02 * H))); a[2] = bed.at[2] + 0.035 * H; legs[s] = { ankle: a, footQ: q, pole: Z }; }
     else { const top = (side === "L") === (s === "R"); const a = V.add(hips[s], V.add(V.mul(U, -0.32 * H), V.mul(F, (top ? 0.2 : 0.14) * H))); a[2] = bed.at[2] + (top ? 0.1 : 0.04) * H; legs[s] = { ankle: a, footQ: q, pole: F }; } }
   const arms = side === "back" ? { R: { fk: { fwd: 0, side: 12, elbow: 12 } }, L: { fk: { fwd: 0, side: 12, elbow: 12 } } } : { R: { fk: { fwd: 55, side: 4, elbow: 75 } }, L: { fk: { fwd: 40, side: 4, elbow: 95 } } };
+  let spine = { pitch: side === "back" ? 0 : 14 }, neck = { pitch: side === "back" ? 8 : 6 }, head = { roll: o.headRoll || 0, twist: o.headTwist || 0 };
+  // asleep, not laid out: a sleeper is never straight and symmetric. On the back: one knee a little up and out, the head
+  // turned to one side, a hand on the belly. Curled on the side (pose "curl"): knees drawn up, back rounded, both hands in
+  // front of the face, the top arm over the body.
+  if (o.pose !== "straight") {
+    if (side === "back") { const k = o.knee || "R", kk = k === "R" ? 1 : -1, sideV = V.cross(F, U); legs[k].ankle = V.add(legs[k].ankle, V.add(V.mul(U, 0.1 * H), V.mul(sideV, kk * 0.03 * H))); legs[k].pole = V.norm(V.add(F, V.mul(sideV, kk * 0.8)));
+      // the free hand rests on the belly (wrist on its own side of the belly, the elbow out and down on the bed)
+      const hs = o.armOut === "R" ? "L" : "R", hk = hs === "R" ? 1 : -1; arms[hs] = { wrist: V.add(root, V.add(V.add(V.mul(U, 0.11 * H), V.mul(F, 0.1 * H)), V.mul(sideV, hk * 0.06 * H))), pole: V.norm(V.add(V.mul(sideV, hk), V.mul(F, -0.6))) };
+      head.twist = o.headTwist ?? (o.armOut === "L" ? 22 : o.armOut === "R" ? -22 : 15); neck.pitch = 14; }
+    else if (o.pose === "curl") { for (const s of ["R", "L"]) { const top = (side === "L") === (s === "R"); legs[s].ankle = V.add(hips[s], V.add(V.mul(U, -0.2 * H), V.mul(F, (top ? 0.24 : 0.2) * H))); legs[s].ankle[2] = bed.at[2] + (top ? 0.1 : 0.045) * H; legs[s].pole = V.norm(V.add(F, V.mul(U, 0.3))); }
+      spine = { pitch: 26 }; neck.pitch = 14; const top = side === "L" ? "R" : "L", bot = top === "R" ? "L" : "R"; // hands together in front of the chin, the elbows down toward the knees
+      const hand = (up) => { const w = V.add(root, V.add(V.mul(U, 0.27 * H), V.mul(F, 0.1 * H))); w[2] = bed.at[2] + up * H; return w; };
+      arms[bot] = { wrist: hand(0.035), pole: V.norm(V.add(V.mul(U, -1), V.mul(F, 0.3))) }; arms[top] = { wrist: hand(0.07), pole: V.norm(V.add(V.mul(U, -1), V.mul(F, 0.3))) }; }
+  }
   if (o.armOut) arms[o.armOut] = { fk: { fwd: side === "back" ? 4 : 70, side: side === "back" ? 82 : 10, elbow: 10, free: true } };
-  return { root, yaw: bed.head + 180, pelvisQ: q, spine: { pitch: side === "back" ? 0 : 14 }, neck: { pitch: side === "back" ? 8 : 6 }, head: { roll: o.headRoll || 0 }, legs, arms, hands: { R: "relaxed", L: "relaxed" }, lying: side };
+  return { root, yaw: bed.head + 180, pelvisQ: q, spine, neck, head, legs, arms, hands: { R: "relaxed", L: "relaxed" }, lying: side, headOn: o.headOn || null, breath: o.breath ?? 2.4, breathRate: 0.055 };
 }
 export function squatPose(C, feet, yaw, depth = 1, o = {}) { const P = standPose(C, feet, yaw, o), M = C.M, H = M.H; const d = clamp(depth); P.root = V.add(P.root, V.add(V.mul(fwdOf(yaw), -0.08 * H * d), [0, 0, -0.27 * H * d])); P.spine.pitch = 10 + 30 * d; P.neck.pitch = -10 * d; for (const s of ["R", "L"]) { P.legs[s].pole = V.norm(V.add(fwdOf(yaw), [0, 0, 0.2])); P.legs[s].pitch = 0; } return P; }
 export function kneelPose(C, feet, yaw, side = "R", o = {}) { const P = standPose(C, feet, yaw, o), M = C.M, H = M.H, f = fwdOf(yaw), g = (feet[2] ?? 0); P.root = V.add(P.root, V.add(V.mul(f, -0.02 * H), [0, 0, -0.24 * H]));
